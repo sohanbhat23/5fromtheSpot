@@ -1,0 +1,9 @@
+.env
+.env.*
+.vercel/
+node_modules/
+dist/
+public/
+.git/
+supabase/.temp/
+*.zip

@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {createAuth} from '../server/auth.mjs';
+import {createDB} from '../server/db.mjs';
+let calls=[];
+const person={id:'1350113f-4423-4e0a-8f1f-ea3bc33cce29',email:'test@example.invalid',email_confirmed_at:'2026-12-31'};
+const auth=createAuth({url:'https://example.invalid',key:'fixture-key',fetcher:async(url,args)=>{calls.push([url.pathname,args]);if(url.pathname.endsWith('/user'))return Response.json(person);return Response.json({user:person,access_token:'fixture-access',refresh_token:'fixture-refresh',expires_in:3600})}});
+const req=(data,origin='https://game.invalid')=>new Request('https://game.invalid/api/auth/verify',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(data)});
+assert.equal((await auth.handle(req({email:person.email,token:'123456'},'https://attacker.invalid'),'verify')).status,403);assert.equal(calls.length,0);
+const resp=await auth.handle(req({email:person.email,token:'123456'}),'verify');assert.equal(resp.status,200);const cookies=resp.headers.getSetCookie();assert.equal(cookies.length,2);assert(cookies.every(x=>x.includes('HttpOnly')&&x.includes('Secure')&&x.includes('SameSite=Lax')));assert(!(await resp.text()).includes('fixture-access'));
+assert.equal((await auth.identity(new Request('https://game.invalid/api/account',{headers:{cookie:'__Host-five_access=fixture-access'}}))).user.id,person.id);
+assert.equal((await auth.identity(new Request('https://game.invalid/api/account',{headers:{'oai-authenticated-user-id':'forged'}}))).user,null);
+const requests=[];const db=createDB({url:'https://example.invalid',key:'fixture-service',fetcher:async(url,options)=>{requests.push([url,options]);return Response.json([])}});
+const x=await db.prepare('UPDATE account_progress SET payload = ?, updated_at = ? WHERE user_id = ? AND updated_at = ?').bind('{}','new',person.id,'old').run();assert.equal(x.meta.changes,0);assert.equal(requests[0][0].searchParams.get('user_id'),'eq.'+person.id);assert.equal(requests[0][0].searchParams.get('updated_at'),'eq.old');
+const {default:handler}=await import('../api/index.mjs');const forged=await handler.fetch(new Request('https://game.invalid/api/account',{headers:{'oai-authenticated-user-id':'forged','oai-authenticated-user-email':'fake@example.invalid'}}));assert.deepEqual(await forged.json(),{signedIn:false});
+assert.equal((await handler.fetch(new Request('https://game.invalid/api/cron'))).status,401);
+console.log('PASS: email OTP handler, session cookie flags, origin protection, spoofed identity rejection, database version guard, private cron.');

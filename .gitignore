@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.vercel/
+dist/
+public/
+.DS_Store
+.vercel
+.env*
+supabase/.temp/
+supabase/.branches/
+*.zip
