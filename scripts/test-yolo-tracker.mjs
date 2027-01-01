@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import * as ort from 'onnxruntime-web/wasm';
 import {prepareBallInput,decodeBallOutput,ROWS,CHANNELS,SIDE} from '../web/ball-detector-core.js';
 const source=readFileSync('web/video-trials.js','utf8');
-const cv=vm.runInNewContext(source.slice(0,source.indexOf('(()=>{'))+';({cropBallFrame,selectYoloBall})',{Uint8ClampedArray});
+const cv=vm.runInNewContext(source.slice(0,source.indexOf('(()=>{'))+';({cropBallFrame,selectYoloBall,selectContextBall})',{Uint8ClampedArray});
 const pixels=new Uint8ClampedArray(100*200*4);
 for(let i=0;i<pixels.length;i+=4){pixels[i]=25;pixels[i+1]=50;pixels[i+2]=75;pixels[i+3]=255}
 const prep=prepareBallInput({data:pixels,width:100,height:200});
@@ -28,6 +28,13 @@ assert.equal(cv.selectYoloBall([{...ball,w:200,h:200}],crop,guide,pred),null);
 assert.equal(cv.selectYoloBall([{...ball,score:NaN}],crop,guide,pred),null);
 assert.equal(cv.selectYoloBall([{...ball,score:.2}],crop,guide,pred),null);
 assert.equal(cv.selectYoloBall([ball,{...ball,x:ball.x+20,score:.82}],crop,guide,pred),null);
+const contextCrop=cv.cropBallFrame(frame,guide,pred,true);
+assert(contextCrop.width>crop.width);
+const contextBall={...ball,x:guide.x-contextCrop.x,y:guide.y-contextCrop.y};
+assert.equal(cv.selectContextBall([contextBall],contextCrop,guide,pred).x,guide.x);
+assert.equal(cv.selectContextBall([{...contextBall,score:.28}],contextCrop,guide,pred),null);
+assert.equal(cv.selectContextBall([{...contextBall,x:contextBall.x+39}],contextCrop,guide,pred),null);
+assert.equal(cv.selectContextBall([{...contextBall,w:5,h:5}],contextCrop,guide,pred),null);
 const edge=cv.cropBallFrame(frame,{x:0,y:0,size:4},{x:0,y:0});assert.equal(edge.x,0);assert.equal(edge.y,0);
 assert.equal(edge.data.length,edge.width*edge.height*4);
 // Real, hash-pinned weights run in exactly the same WASM runtime used by

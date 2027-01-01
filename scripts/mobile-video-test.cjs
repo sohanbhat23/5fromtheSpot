@@ -103,11 +103,42 @@ for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024]]){
   await page.locator('#trackBall').click();await page.locator('#trackReview').waitFor({state:'visible',timeout:90000});
   await page.locator('#videoOutcome').selectOption('goal');await page.locator('#videoMeasureOptions summary').click();
   await page.locator('#markGoal').click();await page.waitForFunction(()=>document.getElementById('markGoal').textContent==='Cancel goal marking');box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*210/320,y:box.height*15/180}});await page.locator('#trackCanvas').click({position:{x:box.width*305/320,y:box.height*100/180}});
+  await page.locator('#videoDistance').fill('20.1');
+  assert(!(await page.locator('#videoMetrics').innerText()).match(/\d+ km\/h/),'Unconfirmed timing must not show speed');
+  await page.locator('#videoCrossing').check();
+  await page.locator('#videoDistance').fill('19.0');
+  assert(!(await page.locator('#videoCrossing').isChecked()),'Changing distance must invalidate confirmation');
+  assert(!(await page.locator('#videoMetrics').innerText()).match(/\d+ km\/h/));
   await page.locator('#videoDistance').fill('20.1');await page.locator('#videoCrossing').check();
   const metrics=await page.locator('#videoMetrics').innerText();assert(metrics.includes('Middle left'),metrics);assert(metrics.includes('80 km/h'),metrics);
   await page.locator('#saveVideoTrial').click();assert((await page.locator('#reviewError').innerText()).includes('confirm'));
   await page.locator('#videoVerify').check();await page.locator('#saveVideoTrial').click();assert(/shot saved/i.test(await page.locator('#videoStatus').innerText()));
   assert(await page.locator('#videoEditor').isHidden());assert(await page.locator('#trialExtras').isVisible());assert.equal(await page.locator('#trialHistory tbody tr').count(),1);assert((await page.locator('#trialHistory').innerText()).includes('Goal'));assert(await page.locator('#trialApply').isHidden());assert(await page.locator('#trialProgress').isVisible());report.push({video:'decoded actual WebM, tracked, corrected, verified, saved',quality,metrics});
+  // Optional CC0 real-footage regression (see research/vision/public_benchmark.md).
+  // The clip is downloaded and trimmed outside the repository; no user media.
+  if(process.env.FIVE_REAL_PENALTY){
+   await page.locator('#videoType').selectOption('penalty');
+   await page.locator('#videoFile').setInputFiles(process.env.FIVE_REAL_PENALTY);
+   await page.locator('#videoEditor').waitFor({state:'visible',timeout:10000});
+   await page.locator('#trackCanvas').scrollIntoViewIfNeeded();let ballBox=await page.locator('#trackCanvas').boundingBox();
+   await page.locator('#trackCanvas').click({position:{x:ballBox.width*62/320,y:ballBox.height*115/240}});
+   await page.locator('#videoScrub').evaluate(el=>{el.value='.28';el.dispatchEvent(new Event('input',{bubbles:true}))});
+   await page.waitForFunction(()=>!document.getElementById('trialVideo').seeking&&Math.abs(document.getElementById('trialVideo').currentTime-.28)<.015);
+   ballBox=await page.locator('#trackCanvas').boundingBox();
+   await page.locator('#trackCanvas').click({position:{x:ballBox.width*195/320,y:ballBox.height*112/240}});
+   await page.locator('#trackBall').click();await page.locator('#trackReview').waitFor({state:'visible',timeout:90000});
+   const realQuality=await page.locator('#trackQuality').innerText();
+   assert(realQuality.includes('6 of 6 frames'),realQuality);
+   assert(!(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)),'Real footage review width overflow');
+   await page.locator('#videoOutcome').selectOption('unscored');
+   await page.locator('#saveVideoTrial').click();assert((await page.locator('#reviewError').innerText()).includes('confirm'));
+   await page.locator('#videoVerify').check();await page.locator('#saveVideoTrial').click();
+   assert(/shot saved/i.test(await page.locator('#videoStatus').innerText()));
+   const realLog=await page.locator('#trialHistory').innerText();assert(realLog.includes('Unscored'),realLog);
+   assert(await page.locator('#trialApply').isHidden(),'Unknown result must not calibrate the player');
+   report.push({video:'CC0 real penalty clip: tracked distinct decoded frames, unknown result saved locally',quality:realQuality});
+  }
+
  }
  assert(!errors.length,errors.join('\n'));await context.close();
 }

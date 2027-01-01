@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {performance} from 'node:perf_hooks';
 const src=fs.readFileSync('web/video-trials.js','utf8'),html=fs.readFileSync('web/index.html','utf8');
-const cv=vm.runInNewContext(src.slice(0,src.indexOf('(()=>{'))+';({ballTemplate,trackGuidedBall,shotGuide,tracePrediction,traceTimes,shouldTraceBackward})');
+const cv=vm.runInNewContext(src.slice(0,src.indexOf('(()=>{'))+';({ballTemplate,trackGuidedBall,shotGuide,tracePrediction,traceTimes,shouldTraceBackward,sameDecodedFrame})');
 // Controlled, textured synthetic pitch: a small moving ball, static white lines,
 // round distractor, exposure changes, shrinking ball, rapid travel and occlusions.
 function frame(w,h,p,{radius=4,phase=0,hidden=false,cam=0,dark=false,decoys=true}={}){
@@ -107,6 +107,15 @@ for(const scenario of cases){
  assert(!miss||miss.confidence<.12,'Hidden large ball should not return confident detection');
  assert(accepted>=(n-1)*.85);console.log('PASS: shaded ball and round distractor rejection, '+accepted+'/'+(n-1)+' centered detections; max '+max.toFixed(2)+' px.');
 }
+// Duplicate decoded images at adjacent seek timestamps carry no new
+// evidence. A tiny change of even one pixel must still count as new evidence.
+const decoded=frame(320,180,{x:30,y:40},{radius:2});
+const copy={...decoded,data:new Uint8ClampedArray(decoded.data)};
+assert(cv.sameDecodedFrame(decoded,copy));
+copy.data[copy.data.length-4]^=1;
+assert(!cv.sameDecodedFrame(decoded,copy));
+assert(!cv.sameDecodedFrame(decoded,{...decoded,width:160}));
+console.log('PASS: duplicate decoded frame detection and changed-pixel preservation.');
 assert.equal(cv.traceTimes({t:0},{t:5}).length,149);
 assert(cv.traceTimes({t:0},{t:.8}).length>15);
 console.log('PASS: '+tracked+'/'+visible+' visible samples, '+lost+' hidden samples rejected, max '+maxError.toFixed(2)+'px in controlled scenes.');
