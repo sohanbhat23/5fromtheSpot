@@ -33,3 +33,25 @@ Ask a tester to run Safari on an iPhone (a compact device and a recent large dev
 | Performance | Record 3 cold starts, first interaction time, long frames during animation, memory/battery symptoms; do not infer field Core Web Vitals from desktop |
 
 For physical testing, use an adult volunteer's consented video or synthetic clip; no child footage. Keep recorded evidence private. No research measurements feed prediction until independently validated.
+
+## Quick physical-device pilot (owner + Android tester)
+
+For this release, use your own short recorded clip in the device's photo gallery (one kick, under 30 seconds, stable camera, ball stays in view). A backyard or small net is fine. A full-size goal, measured distance or keeper is optional. Use a guest test profile, not an actual age/name/address.
+
+1. Open the candidate preview in **Safari on iPhone** or **Chrome on Android**. Note device model, OS, browser and network (Wi-Fi/cellular).
+2. Create a test player, scroll through hair/kit options, and confirm the preview remains visible. Check the scoreboard, pitch, power, curve and shot button together in portrait.
+3. Take five shots and view Shot Lab. Confirm the final options and score work, then open Real-world trials.
+4. Tap the upload control and choose a video directly from Photos/gallery. Mark the ball just after contact and at the end. Time the trace wall-clock; note errors, gaps or obvious shoe/leg tracking. Try one correction.
+5. Confirm only what actually happened and save as a casual session. Check the result in the local log; ensure no speed appears without a valid distance/measurement and no casual session calibrates match odds.
+6. Repeat on the other phone. Test a slow-motion clip (if available), rotate once, and cancel a trace before saving. Never submit personal footage to shared research or create fake research records.
+
+Record:
+- Device / OS / browser:
+- Photo/gallery picker: pass / fail
+- Avatar and play layout: pass / fail
+- Decode and trace wall-clock seconds:
+- Ball path: clear / needs correction / incorrect
+- Review and local save: pass / fail
+- Notes and optional screenshot (no private details):
+
+**Release sign-off:** physical devices are not validated until both testers actually complete and report the checks. Browser viewport emulation cannot satisfy this gate.

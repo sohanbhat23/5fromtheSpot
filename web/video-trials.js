@@ -159,8 +159,9 @@ function traceTimes(a,b){
 // A small anchor-guided crop keeps the ball large enough for the 416px
 // detector. Copy only this crop into the worker; retain the original frame
 // for the existing shape/motion tracker.
-function cropBallFrame(frame,guide,predicted){
- const size=trackClamp(Math.ceil(Math.max(180,(guide.size||4)*8,Math.abs(guide.x-predicted.x)+120,Math.abs(guide.y-predicted.y)+120)),180,480);
+function cropBallFrame(frame,guide,predicted,context=false){
+ const min=context?300:180,pad=context?160:120;
+ const size=trackClamp(Math.ceil(Math.max(min,(guide.size||4)*8,Math.abs(guide.x-predicted.x)+pad,Math.abs(guide.y-predicted.y)+pad)),min,480);
  const width=Math.min(size,frame.width),height=Math.min(size,frame.height);
  const x=trackClamp(Math.round((guide.x+predicted.x)/2-width/2),0,frame.width-width),y=trackClamp(Math.round((guide.y+predicted.y)/2-height/2),0,frame.height-height);
  const data=new Uint8ClampedArray(width*height*4);
@@ -179,6 +180,26 @@ function selectYoloBall(boxes,crop,guide,predicted){
  const alternate=candidates.find(p=>Math.hypot(p.x-best.x,p.y-best.y)>Math.max(9,best.radius*2));
  if(alternate&&best.rank-alternate.rank<.09)return null;
  return best;
+}
+// A wider crop may recover a ball missed without field/player context. Accept
+// only a strong detection near both guides; a distant false ball is worse
+// than an explicit gap. No lower confidence threshold or guessed position.
+function selectContextBall(boxes,crop,guide,predicted){
+ const hit=selectYoloBall(boxes,crop,guide,predicted),size=trackClamp(guide.size||4,1.5,64);
+ if(!hit||hit.confidence<.30||hit.radius<size*.45||hit.radius>size*1.8)return null;
+ if(Math.hypot(hit.x-guide.x,hit.y-guide.y)>Math.max(28,size*2.5)||Math.hypot(hit.x-predicted.x,hit.y-predicted.y)>Math.max(32,size*3))return null;
+ return hit;
+}
+// A 30 Hz seek can decode the same frame twice on a 24/25 fps clip. The
+// duplicate provides no new visual evidence and must not be treated as a miss.
+function sameDecodedFrame(a,b){
+ if(!a||!b||a.width!==b.width||a.height!==b.height||a.data.length!==b.data.length)return false;
+ const x=a.data,y=b.data;
+ if(x.byteOffset%4===0&&y.byteOffset%4===0&&x.byteLength%4===0){
+  const u=new Uint32Array(x.buffer,x.byteOffset,x.byteLength/4),v=new Uint32Array(y.buffer,y.byteOffset,y.byteLength/4);
+  for(let i=0;i<u.length;i++)if(u[i]!==v[i])return false;
+ }else for(let i=0;i<x.length;i++)if(x[i]!==y[i])return false;
+ return true;
 }
 function newBallDetector(){
  if(typeof Worker!=='function')return null;
@@ -434,16 +455,16 @@ screen.addEventListener('keydown',e=>{
 });
 function reviewTrace(message=''){
  busy=false;mode='';$('addTrackPoint').textContent='Correct path';
- const detected=traceStats?.detected||0,total=traceStats?.total||0;
+ const detected=traceStats?.detected||0,total=Math.max(0,(traceStats?.total||0)-(traceStats?.duplicates||0));
  const coverage=total?detected/total:0;
- $('trackQuality').textContent=message||(coverage>=.8?'Path traced in '+detected+' of '+total+' frames. Check the path.':coverage>0?'Tracked '+detected+' of '+total+' frames. Correct any gaps.':'Tracking uncertain. Correct the path or save the checked result.');
+ $('trackQuality').textContent=message||(coverage>=.8?'Path traced in '+detected+' of '+total+' frames. Check the path.':coverage>0?'Tracked '+detected+' of '+total+' frames. Correct any gaps.':total===0?'Only the marked points are available. Try a longer clip.':'Tracking uncertain. Correct the path or save the checked result.');
  if(!message&&traceStats?.yolo)$('trackQuality').title='Ball detector helped on '+traceStats.yolo+' frames.';else $('trackQuality').title='';
  updateStage('review');showVideoMetrics();drawClip();
 }
 $('trackBall').addEventListener('click',async()=>{
  if(!finish()||busy||stage!=='ready')return;
  stopPreview();const run=++epoch;
- busy=true;mode='';trace=[];traceStats={detected:0,total:0,yolo:0,checked:0};confirmChanged();updateStage('tracking');
+ busy=true;mode='';trace=[];traceStats={detected:0,total:0,duplicates:0,yolo:0,checked:0};confirmChanged();updateStage('tracking');
  let total=0;for(let j=1;j<anchors.length;j++)total+=traceTimes(anchors[j-1],anchors[j]).length;
  traceStats.total=total;$('trackProgress').max=Math.max(1,total);$('trackProgress').value=0;$('trackProgressText').textContent='Tracing 0 / '+total+' frames';
  let completed=0,problem='';
@@ -462,6 +483,9 @@ $('trackBall').addEventListener('click',async()=>{
    // in this situation can latch onto the player's leg.
    const first=reverse?b:a,second=reverse?a:b,clock=t=>reverse?-t:t;
    if(reverse)times.reverse();
+   await seek(second.t);if(run!==epoch)return;
+   rctx.drawImage(clip,0,0,raw.width,raw.height);
+   const finalFrame=rctx.getImageData(0,0,raw.width,raw.height);
    await seek(first.t);if(run!==epoch)return;
    rctx.drawImage(clip,0,0,raw.width,raw.height);
    let previous=rctx.getImageData(0,0,raw.width,raw.height),last={...first,t:clock(first.t)},older=null,oldGuide=first;
@@ -470,14 +494,33 @@ $('trackBall').addEventListener('click',async()=>{
     if(run!==epoch)return;if(performance.now()>deadline)throw Error('Trace time limit');
     await seek(t);if(run!==epoch)return;
     rctx.drawImage(clip,0,0,raw.width,raw.height);
-    const frame=rctx.getImageData(0,0,raw.width,raw.height),guide=shotGuide(first,second,t),predicted=tracePrediction(guide,last,older,clock(t));
+    const frame=rctx.getImageData(0,0,raw.width,raw.height);
+    if(sameDecodedFrame(frame,previous)||sameDecodedFrame(frame,finalFrame)){
+     traceStats.duplicates++;completed++;
+     $('trackProgress').value=completed;$('trackProgressText').textContent='Tracing '+completed+' / '+total+' frames';
+     continue;
+    }
+    const guide=shotGuide(first,second,t),predicted=tracePrediction(guide,last,older,clock(t));
     let hit=null;
     if(useYolo&&inferenceBudget>0&&completed%stride===0){
      const crop=cropBallFrame(frame,guide,predicted),before=performance.now();
      const boxes=await localDetector.detect(crop);
-     inferenceBudget-=performance.now()-before;if(run!==epoch)return;
+     const elapsed=performance.now()-before;inferenceBudget-=elapsed;if(run!==epoch)return;
      if(boxes===null)useYolo=false;
-     else{traceStats.checked++;hit=selectYoloBall(boxes,crop,guide,predicted);if(hit)traceStats.yolo++}
+     else{
+      traceStats.checked++;hit=selectYoloBall(boxes,crop,guide,predicted);
+      // Retry only when the first pass misses and there is sufficient time.
+      // Reuse the same pinned model and respect the existing device budget.
+      if(!hit&&inferenceBudget>Math.max(500,elapsed*1.5)&&deadline-performance.now()>Math.max(2400,elapsed*2)){
+       const wide=cropBallFrame(frame,guide,predicted,true);
+       if(wide.width>crop.width||wide.height>crop.height){
+        const started=performance.now(),extra=await localDetector.detect(wide);
+        inferenceBudget-=performance.now()-started;if(run!==epoch)return;
+        if(extra===null)useYolo=false;else hit=selectContextBall(extra,wide,guide,predicted);
+       }
+      }
+      if(hit)traceStats.yolo++;
+     }
     }
     // Only a plausible, unambiguous sports-ball detection can override the
     // pixel tracker; an empty/failing detector never invents a ball.
