@@ -32,6 +32,32 @@ function trackPatch(frame,template,prior,predicted,adaptive=template){
  return best;
 }
 
+// Native file picker and desktop drop use one local decoder path. Never fetch
+// dragged URLs or interpret HTML/text; Photos must supply a real file.
+function bindVideoSelection(input,zone,canOpen,open,report){
+ const highlight=on=>zone.classList.toggle('is-over',on);
+ input.addEventListener('change',()=>{
+  if(!canOpen())return;
+  if(input.files.length===1)open(input.files[0]);
+ });
+ zone.addEventListener('dragover',e=>{
+  e.preventDefault();
+  const files=Array.from(e.dataTransfer?.types||[]).includes('Files');
+  const allowed=canOpen()&&files;
+  if(e.dataTransfer)e.dataTransfer.dropEffect=allowed?'copy':'none';
+  highlight(allowed);
+ });
+ zone.addEventListener('dragleave',e=>{if(!zone.contains(e.relatedTarget))highlight(false)});
+ zone.addEventListener('drop',e=>{
+  e.preventDefault();highlight(false);
+  if(!canOpen())return;
+  const files=e.dataTransfer?.files;
+  if(!files?.length){report('Choose a video from the picker. On Mac, try Media → Photos or export the clip first.');return}
+  if(files.length!==1){report('Choose one video at a time.');return}
+  input.value='';
+  open(files[0]);
+ });
+}
 (()=>{
 const clip=$('trialVideo'),screen=$('trackCanvas'),ctx=screen.getContext('2d'),raw=document.createElement('canvas'),rctx=raw.getContext('2d',{willReadFrequently:true});
 let objectUrl=null,openTimer=null,epoch=0,start=null,end=null,endpoint=null,goalBox=[],trace=[],mode='',busy=false,loaded=false,needsCorrection=true;
@@ -40,13 +66,14 @@ function drawClip(){if(!loaded||clip.readyState<2)return;rctx.drawImage(clip,0,0
 function seek(t){return new Promise((resolve,reject)=>{if(Math.abs(clip.currentTime-t)<.005&&clip.readyState>=2){resolve();return}const cleanup=()=>{clearTimeout(timer);clip.removeEventListener('seeked',done);clip.removeEventListener('error',failed)};const done=()=>{cleanup();resolve()};const failed=()=>{cleanup();reject(Error('Cannot decode this frame'))};const timer=setTimeout(failed,3500);clip.addEventListener('seeked',done);clip.addEventListener('error',failed);clip.currentTime=t})}
 function enableTrack(){$('trackBall').disabled=busy||!start||end==null||end-start.t<.08||end-start.t>5}
 function resetClip(){clearTimeout(openTimer);openTimer=null;epoch++;busy=false;loaded=false;needsCorrection=true;start=null;end=null;endpoint=null;goalBox=[];trace=[];mode='';clip.removeAttribute('src');clip.load();if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=null;$('videoEditor').hidden=true;$('videoScrub').disabled=false;$('trackReview').hidden=true;$('videoVerify').checked=false;$('videoCrossing').checked=false;$('videoStandard').checked=false;$('videoDistance').value='';$('videoOutcome').value='';$('cancelTrack').hidden=true;enableTrack()}
-$('videoFile').addEventListener('change',async()=>{const file=$('videoFile').files[0];resetClip();if(!file)return;const run=epoch;
+async function openVideo(file){resetClip();if(!file)return;const run=epoch;
  if(Number($('age').value)<13||!validVideoFile(file)){$('videoFile').value='';$('videoStatus').textContent='Choose an MP4, MOV or WebM under 100 MB (ages 13+).';return}
  $('videoStatus').textContent='Checking clip…';const valid=await validVideoSignature(file);if(run!==epoch)return;
  if(!valid){$('videoFile').value='';$('videoStatus').textContent='Unsupported video. Use MP4, MOV or WebM.';return}
  objectUrl=URL.createObjectURL(file);clip.src=objectUrl;$('videoStatus').textContent='Opening clip…';
  openTimer=setTimeout(()=>{if(run!==epoch||loaded)return;resetClip();$('videoFile').value='';$('videoStatus').textContent='Opening timed out. Try a shorter MP4.'},8000);
-});
+}
+bindVideoSelection($('videoFile'),$('videoDrop'),()=>!$('studyPage').hidden&&!$('videoFile').disabled&&Number($('age').value)>=13,openVideo,message=>{$('videoStatus').textContent=message});
 clip.addEventListener('loadeddata',()=>{if(!objectUrl)return;clearTimeout(openTimer);openTimer=null;if(!validClipMetadata(clip.duration,clip.videoWidth,clip.videoHeight)){resetClip();$('videoFile').value='';$('videoStatus').textContent='Use a readable clip, max 30 seconds and 4K.';return}const scale=Math.min(1,640/clip.videoWidth,480/clip.videoHeight);screen.width=raw.width=Math.round(clip.videoWidth*scale);screen.height=raw.height=Math.round(clip.videoHeight*scale);loaded=true;$('videoScrub').max=clip.duration;$('videoScrub').value=0;$('videoEditor').hidden=false;$('videoStatus').textContent='Clip ready. Mark the ball.';drawClip()});
 clip.addEventListener('error',()=>{if(objectUrl){resetClip();$('videoFile').value='';$('videoStatus').textContent='Could not read video. Try MP4.'}});
 clip.addEventListener('seeked',()=>{if(!busy)drawClip()});
@@ -65,6 +92,6 @@ $('saveVideoTrial').addEventListener('click',()=>{const m=videoMeasurements();if
 $('resetVideo').addEventListener('click',()=>{resetClip();$('videoFile').value='';$('videoStatus').textContent='Choose another clip.'});
 $('videoType').addEventListener('change',()=>{$('videoVerify').checked=false;$('videoStandard').checked=false;$('videoStandard').disabled=$('videoType').value!=='free-kick'});
 
-window.syncVideoAccess=function(active){const eligible=Number($('age').value)>=13;$('videoFile').disabled=!eligible;if(!active||!eligible){resetClip();$('videoFile').value=''}if(!eligible)$('videoStatus').textContent='Ages 10–12: manual trials only. Video is 13+.';else if($('videoStatus').textContent.startsWith('Ages 10–12'))$('videoStatus').textContent='Choose a clip.';};
+window.syncVideoAccess=function(active){const eligible=Number($('age').value)>=13;$('videoFile').disabled=!eligible;if(!active||!eligible){$('videoDrop').classList.remove('is-over');resetClip();$('videoFile').value=''}if(!eligible)$('videoStatus').textContent='Ages 10–12: manual trials only. Video is 13+.';else if($('videoStatus').textContent.startsWith('Ages 10–12'))$('videoStatus').textContent='Choose a clip.';};
 window.addEventListener('pagehide',()=>{resetClip()});
 })();

@@ -139,7 +139,7 @@ assert.deepEqual(await (await call('/api/account')).json(),{signedIn:false});
 assert.equal((await (await call('/api/account',{headers:deviceB})).json()).saved.roadmap.matches[0].goals,3);
 console.log('PASS: fixture email request and verification, secure cookies, saved match and profile on a second independent simulated session, separate account isolation and local sign-out.');
 const src=fs.readFileSync('web/video-trials.js','utf8'),context=vm.createContext({Uint8Array,DataView,String});
-const cv=vm.runInContext(src.slice(0,src.indexOf('(()=>{'))+';({validVideoSignature,validVideoFile,validClipMetadata})',context);
+const cv=vm.runInContext(src.slice(0,src.indexOf('(()=>{'))+';({validVideoSignature,validVideoFile,validClipMetadata,bindVideoSelection})',context);
 const file=(name,bytes,type='video/mp4',size)=>({name,type,size:size??bytes.length,slice:(a,b)=>new Blob([bytes.slice(a,b)])});
 const mp4=Uint8Array.from([0,0,0,16,102,116,121,112,105,115,111,109,0,0,0,0]);
 const webm=Uint8Array.from([0x1a,0x45,0xdf,0xa3,0,0,0,0,119,101,98,109,0,0,0,0]);
@@ -150,6 +150,28 @@ assert(!await cv.validVideoSignature(file('wrong.webm',mp4,'video/webm')));
 assert(!await cv.validVideoSignature(file('too-big.mp4',mp4,'video/mp4',104857601)));
 assert(!await cv.validVideoSignature(file('broken.mp4',mp4.slice(0,8))));
 assert(!cv.validClipMetadata(31,1920,1080));assert(!cv.validClipMetadata(2,4096,4096));
+{
+ const events={},zoneEvents={},calls=[],messages=[],classes=new Set();
+ const input={files:[],value:'',addEventListener:(name,fn)=>{events[name]=fn}};
+ const zone={addEventListener:(name,fn)=>{zoneEvents[name]=fn},contains:()=>false,classList:{toggle:(name,on)=>on?classes.add(name):classes.delete(name)}};
+ let enabled=true;
+ cv.bindVideoSelection(input,zone,()=>enabled,f=>calls.push(f),m=>messages.push(m));
+ const mov=file('IMG_1234.MOV',mp4,'video/quicktime');
+ assert(await cv.validVideoSignature(mov));
+ input.files=[mov]; events.change(); assert.equal(calls.length,1); assert.equal(calls[0],mov);
+ const event=(files,types=['Files'])=>({dataTransfer:{files,types},prevented:false,preventDefault(){this.prevented=true}});
+ let e=event([mov]); zoneEvents.dragover(e);assert(e.prevented&&classes.has('is-over')&&e.dataTransfer.dropEffect==='copy');
+ zoneEvents.drop(e); assert(e.prevented&&!classes.has('is-over'));assert.equal(calls.length,2);assert.equal(calls[1],mov);
+ // Unsupported content, multiple files, and underage/inactive users cannot open a clip.
+ e=event([],['text/uri-list']);zoneEvents.dragover(e);assert.equal(e.dataTransfer.dropEffect,'none');zoneEvents.drop(e);assert(e.prevented&&messages.length===1&&calls.length===2);
+ zoneEvents.drop(event([mov,mov]));assert.equal(messages.length,2);assert.equal(calls.length,2);
+ enabled=false;zoneEvents.dragover(event([mov]));assert(!classes.has('is-over'));zoneEvents.drop(event([mov]));events.change();assert.equal(calls.length,2);
+ enabled=true;zoneEvents.dragover(event([mov]));zoneEvents.dragleave({relatedTarget:null});assert(!classes.has('is-over'));
+ // Files obtained by either route still require the original signature gate.
+ assert(!await cv.validVideoSignature(file('IMG_1234.MOV',new TextEncoder().encode('<html>not video</html>'),'video/quicktime')));
+ console.log('PASS: Photos-style MOV file through both picker and drop; single-file, disabled access, non-file drop, drag highlight and shared file validation.');
+}
+
 console.log('PASS: site-level OTP/verify quotas, shared-IP and global limits, fail-closed storage outages, normalizing email and IPv6, oversized/invalid requests, and video signature/metadata limits.');
 const sql=fs.readFileSync('supabase/migrations/20270101000000_auth_rate_limits.sql','utf8');
 assert.match(sql,/enable row level security/i);assert.match(sql,/revoke all on function.*from public, anon, authenticated/i);
