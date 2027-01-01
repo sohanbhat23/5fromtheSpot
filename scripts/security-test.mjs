@@ -10,7 +10,7 @@ const email=i=>'fixture'+i+'@example.invalid';
 const profile=name=>({version:1,profile:{version:1,values:{displayName:name,age:'22'},foot:'right'},roadmap:{matches:[],trials:[],videos:[]}});
 const records=new Map(ids.map((id,i)=>[id,{payload:JSON.stringify(profile('Fixture '+i)),updated_at:'2027-01-01T00:00:00Z'}]));
 const study=new Map(ids.map((id,i)=>[id,{status:'complete',forecast:.2,goals:i}]));
-let authCalls={otp:0,verify:0},dbCalls=[],quota=new Map(),quotaDown=false,allowFixtureCodes=false;
+let authCalls={otp:0,verify:0},dbCalls=[],quota=new Map(),quotaDown=false,allowFixtureCodes=false,providerThrottled=false;
 const revoked=new Set();
 const mockFetch=async(input,opts={})=>{
  let u=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);
@@ -20,7 +20,7 @@ const mockFetch=async(input,opts={})=>{
   const token=h.get('Authorization');const i=revoked.has(token)?-1:['Bearer synthetic-a','Bearer synthetic-b','Bearer synthetic-a2'].includes(token)?(token==='Bearer synthetic-b'?1:0):-1;
   return i<0?Response.json({error:'invalid'},{status:401}):Response.json({id:ids[i],email:email(i),email_confirmed_at:'2026-01-01'});
  }
- if(u.pathname==='/auth/v1/otp'){authCalls.otp++;return Response.json({});}
+ if(u.pathname==='/auth/v1/otp'){authCalls.otp++;return providerThrottled?Response.json({error_code:'over_email_send_rate_limit'},{status:429,headers:{'Retry-After':'45'}}):Response.json({});}
  if(u.pathname==='/auth/v1/verify'){
   authCalls.verify++;const d=JSON.parse(opts.body),i=[email(0),email(1)].indexOf(d.email);
   if(allowFixtureCodes&&i>=0&&['700001','700002','700003'].includes(d.token)){
@@ -91,6 +91,13 @@ assert.equal(otp.filter(r=>r.status===429).length,47);assert.equal(authCalls.otp
 assert.equal(verify.filter(r=>r.status===400).length,10);assert.equal(verify.filter(r=>r.status===429).length,40);assert.equal(authCalls.verify,10);
 assert.equal(otp.find(r=>r.status===429).headers.get('Retry-After'),'600');
 assert.equal((await call('/api/auth/otp',{method:'POST',body:{email:'  '+email(0).toUpperCase()+'  '},headers:{'x-forwarded-for':'192.0.2.13'}})).status,429);
+quota.clear();
+providerThrottled=true;
+const providerLimit=await call('/api/auth/otp',{method:'POST',body:{email:'cooldown@test.invalid'},headers:{'x-forwarded-for':'192.0.2.17'}});
+assert.equal(providerLimit.status,429);
+assert.equal(providerLimit.headers.get('Retry-After'),'45');
+assert.match((await providerLimit.json()).error,/Wait before requesting another code/);
+providerThrottled=false;
 quota.clear();
 const ipFlood=await Promise.all(Array.from({length:20},(_,i)=>call('/api/auth/otp',{method:'POST',body:{email:'ip'+i+'@test.invalid'},headers:{'x-forwarded-for':'192.0.2.44'}})));
 assert.equal(ipFlood.filter(r=>r.status===200).length,10);
