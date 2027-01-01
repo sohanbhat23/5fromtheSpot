@@ -10,17 +10,26 @@ const email=i=>'fixture'+i+'@example.invalid';
 const profile=name=>({version:1,profile:{version:1,values:{displayName:name,age:'22'},foot:'right'},roadmap:{matches:[],trials:[],videos:[]}});
 const records=new Map(ids.map((id,i)=>[id,{payload:JSON.stringify(profile('Fixture '+i)),updated_at:'2027-01-01T00:00:00Z'}]));
 const study=new Map(ids.map((id,i)=>[id,{status:'complete',forecast:.2,goals:i}]));
-let authCalls={otp:0,verify:0},dbCalls=[],quota=new Map(),quotaDown=false;
+let authCalls={otp:0,verify:0},dbCalls=[],quota=new Map(),quotaDown=false,allowFixtureCodes=false;
+const revoked=new Set();
 const mockFetch=async(input,opts={})=>{
  let u=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);
  assert.equal(u.hostname,'synthetic.supabase.invalid','NO NETWORK OR REAL DATA');
  const h=new Headers(opts.headers), method=opts.method||'GET';
  if(u.pathname==='/auth/v1/user'){
-  const i=['Bearer synthetic-a','Bearer synthetic-b'].indexOf(h.get('Authorization'));
+  const token=h.get('Authorization');const i=revoked.has(token)?-1:['Bearer synthetic-a','Bearer synthetic-b','Bearer synthetic-a2'].includes(token)?(token==='Bearer synthetic-b'?1:0):-1;
   return i<0?Response.json({error:'invalid'},{status:401}):Response.json({id:ids[i],email:email(i),email_confirmed_at:'2026-01-01'});
  }
  if(u.pathname==='/auth/v1/otp'){authCalls.otp++;return Response.json({});}
- if(u.pathname==='/auth/v1/verify'){authCalls.verify++;return Response.json({error:'invalid'},{status:400});}
+ if(u.pathname==='/auth/v1/verify'){
+  authCalls.verify++;const d=JSON.parse(opts.body),i=[email(0),email(1)].indexOf(d.email);
+  if(allowFixtureCodes&&i>=0&&['700001','700002','700003'].includes(d.token)){
+   const session=i===1?'b':d.token==='700002'?'a2':'a';
+   return Response.json({user:{id:ids[i],email:email(i),email_confirmed_at:'2026-01-01'},access_token:'synthetic-'+session,refresh_token:'synthetic-refresh-'+session,expires_in:3600});
+  }
+  return Response.json({error:'invalid'},{status:400});
+ }
+ if(u.pathname==='/auth/v1/logout'){revoked.add(h.get('Authorization'));return Response.json({});}
  if(u.pathname==='/rest/v1/rpc/consume_auth_rate_limit'){
   assert.equal(h.get('Authorization'),'Bearer fixture-service');
   const data=JSON.parse(opts.body);assert.match(data.p_email_hash,/^[a-f0-9]{64}$/);assert.match(data.p_ip_hash,/^[a-f0-9]{64}$/);
@@ -98,6 +107,30 @@ assert.equal(clientAddress(new Request(BASE,{headers:{'x-forwarded-for':'2001:db
 assert.equal(clientAddress(new Request(BASE,{headers:{'x-forwarded-for':'2001:db8::2'}}),true),'2001:db8:0:0::/64');
 assert.equal(clientAddress(new Request(BASE,{headers:{'x-forwarded-for':'192.0.2.1'}}),false),'unknown');
 assert.equal(clientAddress(new Request(BASE,{headers:{'x-forwarded-for':'192.0.2.1, 192.0.2.2'}}),true),'unknown');
+// Full passwordless flow, with two independent simulated device sessions and another account.
+quota.clear();quotaDown=false;allowFixtureCodes=true;
+async function signIn(i,token,ip){
+ const headers={'x-forwarded-for':ip};
+ assert.equal((await call('/api/auth/otp',{method:'POST',body:{email:email(i)},headers})).status,200);
+ const r=await call('/api/auth/verify',{method:'POST',body:{email:email(i),token},headers});
+ assert.equal(r.status,200);assert.deepEqual(await r.json(),{signedIn:true,accountKey:ids[i]});
+ const cookies=r.headers.getSetCookie();assert.equal(cookies.length,2);
+ assert(cookies.every(c=>c.includes('HttpOnly')&&c.includes('Secure')&&c.includes('SameSite=Lax')));
+ return {cookie:cookies.map(c=>c.split(';')[0]).join('; ')};
+}
+const deviceA=await signIn(0,'700001','192.0.2.51');
+const saved=profile('Fixture Sync');saved.roadmap.matches.push({id:'fixture-match',opponent:'Fixture Opponent',goals:3,against:1});
+assert.equal((await call('/api/account',{method:'PUT',headers:deviceA,body:saved})).status,200);
+const deviceB=await signIn(0,'700002','192.0.2.52');
+const loaded=await (await call('/api/account',{headers:deviceB})).json();
+assert.equal(loaded.saved.profile.values.displayName,'Fixture Sync');assert.equal(loaded.saved.roadmap.matches[0].goals,3);
+const separate=await signIn(1,'700003','192.0.2.53');
+assert.equal((await (await call('/api/account',{headers:separate})).json()).saved.profile.values.displayName,'Fixture 1');
+const logout=await call('/api/auth/logout',{method:'POST',headers:deviceA,body:{}});
+assert.equal(logout.status,200);assert(logout.headers.getSetCookie().every(c=>c.includes('Max-Age=0')));
+assert.deepEqual(await (await call('/api/account')).json(),{signedIn:false});
+assert.equal((await (await call('/api/account',{headers:deviceB})).json()).saved.roadmap.matches[0].goals,3);
+console.log('PASS: fixture email request and verification, secure cookies, saved match and profile on a second independent simulated session, separate account isolation and local sign-out.');
 const src=fs.readFileSync('web/video-trials.js','utf8'),context=vm.createContext({Uint8Array,DataView,String});
 const cv=vm.runInContext(src.slice(0,src.indexOf('(()=>{'))+';({validVideoSignature,validVideoFile,validClipMetadata})',context);
 const file=(name,bytes,type='video/mp4',size)=>({name,type,size:size??bytes.length,slice:(a,b)=>new Blob([bytes.slice(a,b)])});
