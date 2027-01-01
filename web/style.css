@@ -324,3 +324,23 @@ body:not(.on-start) .navitem{min-height:44px}
 .header-logo-link:focus-visible,.intro-mark:focus-visible,.creator-credit:focus-visible,.brand:focus-visible{outline:2px solid #14d8dc;outline-offset:4px}
 .method-creator{margin:12px 0;color:var(--muted);font-size:14px}
 .method-creator a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+
+/* Long-form methodology: match the game palette while keeping prose readable. */
+.methodology-article>.paneltop,.methodology-article>.method-creator,.methodology-article>.note,.method-copy{max-width:880px;margin-inline:auto}
+.methodology-article>.paneltop h2{font-size:clamp(34px,4.8vw,58px);line-height:1.06;letter-spacing:-.8px;overflow-wrap:anywhere}
+.method-copy>.formula-section:first-child{border-top:0;margin-top:20px;padding-top:0}
+.method-copy p,.method-copy li{font-size:16px;line-height:1.65;overflow-wrap:break-word}
+.method-copy ul{padding-left:1.35em;margin:8px 0 18px;color:var(--muted)}
+.method-copy a{color:#5c367a;text-decoration:underline;text-underline-offset:2px}
+.method-copy .method-equation{font-size:14px!important;line-height:1.6;background:#e9e1eb;color:var(--ink);padding:12px 14px;overflow-wrap:anywhere}
+.method-copy .method-data-table{max-width:100%;table-layout:fixed}
+.method-copy .method-data-table th,.method-copy .method-data-table td{padding:10px 8px;overflow-wrap:anywhere}
+.method-diagnostics{margin-top:32px;border-top:2px solid var(--ink);padding-top:12px}
+.method-diagnostic-content{min-width:0;overflow-x:auto}
+.method-diagnostic-content .calculation-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:760px){
+ .method-copy p,.method-copy li{font-size:15px}
+ .methodology-article>.paneltop h2{font-size:clamp(30px,7vw,42px)}
+ .method-copy .method-data-table{font-size:12px}
+ .method-diagnostic-content .calculation-grid{grid-template-columns:1fr}
+}
