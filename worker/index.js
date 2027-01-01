@@ -49,6 +49,8 @@ const validPoint=(x,limit=2)=>isObject(x)&&Number.isFinite(x.x)&&Math.abs(x.x)<=
 const validOdds=x=>Array.isArray(x)&&x.length===3&&x.every(probability)&&Math.abs(x.reduce((a,b)=>a+b,0)-1)<.000001;
 const validSetup=s=>isObject(s)&&Number.isFinite(s.wall)&&Math.abs(s.wall)<=1&&Number.isFinite(s.dist)&&s.dist>=18&&s.dist<=35&&[-1,0,1].includes(s.angle)&&integer(s.wallSize,3,6)&&Number.isFinite(s.power)&&s.power>=.25&&s.power<=1&&Number.isFinite(s.curve)&&Math.abs(s.curve)<=1;
 const outcomes=['GOAL','MISS','WALL','SAVE'];
+const practiceSetups=['casual','small-goal','empty-goal','keeper','no-goal','reference'];
+function validPracticeSetup(x){return (x.setup==null||practiceSetups.includes(x.setup))&&(x.standard==null||typeof x.standard==='boolean')&&(x.setup==null||x.standard===(x.setup==='reference'))}
 function validShot(s,i){return isObject(s)&&s.kick===i+1&&outcomes.includes(s.k)&&outcomes.includes(s.rk)&&probability(s.p)&&probability(s.q)&&validPoint(s.aim,1)&&validPoint(s.actual)&&validSetup(s.setup)&&validOdds(s.afterUser)&&validOdds(s.afterRival)}
 function normalizeProgress(p){
  if(!isObject(p)||p.version!==1||!isObject(p.profile)||p.profile.version!==1||!isObject(p.profile.values)||!isObject(p.roadmap))return null;
@@ -66,8 +68,8 @@ function normalizeProgress(p){
  if(p.profile.calibration!=null&&p.profile.calibration!=='reference-v1')return null;
  if(!Array.isArray(r.matches)||r.matches.length>200||!Array.isArray(r.trials)||r.trials.length>1000||!Array.isArray(r.videos)||r.videos.length>500)return null;
  if(!r.matches.every(x=>isObject(x)&&boundedText(x.id,100)&&boundedText(x.opponent,100)&&integer(x.goals,0,5)&&integer(x.against,0,5)&&optionalProbability(x.startWin)&&optionalProbability(x.rivalRate)&&(x.when==null||validDate(x.when))&&(x.day==null||validDate(x.day))&&(x.mode==null||['friendly','legend','series','daily','friend'].includes(x.mode))&&(x.role==null||['GK','DEF','MID','FWD'].includes(x.role))&&(x.shots==null||(Array.isArray(x.shots)&&x.shots.length===5&&x.shots.every(validShot)&&x.shots.filter(s=>s.k==='GOAL').length===x.goals&&x.shots.filter(s=>s.rk==='GOAL').length===x.against))))return null;
- if(!r.trials.every(x=>isObject(x)&&boundedText(x.id,100)&&integer(x.attempts,1,1000)&&integer(x.goals,0,x.attempts)&&(x.date==null||validDate(x.date))))return null;
- if(!r.videos.every(x=>isObject(x)&&boundedText(x.id,100)&&['free-kick','penalty','shooting'].includes(x.type)&&['goal','save','wall','miss'].includes(x.outcome)&&(x.date==null||validDate(x.date))&&(x.speed==null||Number.isFinite(x.speed)&&x.speed>=0&&x.speed<=250)&&(x.zone==null||boundedText(x.zone,40))))return null;
+ if(!r.trials.every(x=>isObject(x)&&boundedText(x.id,100)&&integer(x.attempts,1,1000)&&integer(x.goals,0,x.attempts)&&validPracticeSetup(x)&&(x.date==null||validDate(x.date))))return null;
+ if(!r.videos.every(x=>isObject(x)&&boundedText(x.id,100)&&['free-kick','penalty','shooting'].includes(x.type)&&['goal','save','wall','miss','unscored'].includes(x.outcome)&&validPracticeSetup(x)&&(x.setup!=='no-goal'||x.outcome==='unscored')&&(x.outcome!=='unscored'||(x.standard!==true&&x.speed==null&&x.zone==null))&&(x.date==null||validDate(x.date))&&(x.speed==null||Number.isFinite(x.speed)&&x.speed>=0&&x.speed<=250)&&(x.zone==null||boundedText(x.zone,40))))return null;
  for(const records of [r.matches,r.trials,r.videos])if(new Set(records.map(x=>x.id)).size!==records.length)return null;
  const series=r.series;if(series!=null&&(!isObject(series)||!Array.isArray(series.ids)||series.ids.length>4||!series.ids.every(id=>boundedText(id,100))||!integer(series.index,0,series.ids.length)||!['wins','draws','losses'].every(k=>integer(series[k],0,4))||series.wins+series.draws+series.losses!==series.index))return null;
  return {...p,roadmap:{...r,participant:null,matches:r.matches.map(x=>({...x,diff:x.goals-x.against}))}};

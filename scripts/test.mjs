@@ -299,7 +299,7 @@ for(const file of [{name:'kick.webm',size:0,type:'video/webm'},{name:'kick.mp4',
 for(const args of [[Infinity,640,360],[31,640,360],[1,0,360],[1,4096,4096],[.01,640,360]])assert.equal(cv.validClipMetadata(...args),false);
 assert.equal(cv.validClipMetadata(15,1920,1080),true);
 assert.equal(cv.videoAnalysisSize(1920,1080).width,1280);
-assert.equal(cv.videoAnalysisSize(1080,1920).height,960);
+assert.equal(cv.videoAnalysisSize(1080,1920).height,1280);
 await import('./test-video-trials.mjs');
 const sh=fs.readFileSync('web/share-results.js','utf8');const share=vm.runInNewContext(sh.slice(sh.indexOf('function shortOpponent'),sh.indexOf('function shareText'))+';({resultText})');
 assert.equal(share.resultText({score:[2,1],dots:[[true,false,true,false,false],[]]},{name:'Bruno Fernandes'}),'5fromtheSpot 🏟️\n⚽️ ❌ ⚽️ ❌ ❌\n2-1 Win vs B. Fernandes');
@@ -314,6 +314,18 @@ assert.equal((await (await worker.fetch(ar('a'),{DB:db})).json()).saved.profile.
 assert.equal((await (await worker.fetch(ar('b'),{DB:db})).json()).saved,null);
 assert.equal((await worker.fetch(ar('a','DELETE',null,'https://other.test'),{DB:db})).status,403);
 assert.equal((await worker.fetch(ar('a','DELETE'),{DB:db})).status,200);
+// Casual sessions and unscored clips persist without a reference-calibration flag.
+const casual={...accountPayload,roadmap:{matches:[],trials:[{id:'casual-1',setup:'small-goal',standard:false,attempts:5,goals:4}],videos:[{id:'clip-1',type:'shooting',setup:'no-goal',standard:false,outcome:'unscored',speed:null,zone:null}]}};
+assert.equal((await worker.fetch(ar('a','PUT',casual),{DB:db})).status,200);
+assert.equal((await (await worker.fetch(ar('a'),{DB:db})).json()).saved.roadmap.videos[0].outcome,'unscored');
+const falseReference=structuredClone(casual);falseReference.roadmap.trials[0].standard=true;
+assert.equal((await worker.fetch(ar('a','PUT',falseReference),{DB:db})).status,400);
+const bogusSpeed=structuredClone(casual);bogusSpeed.roadmap.videos[0].speed=100;
+assert.equal((await worker.fetch(ar('a','PUT',bogusSpeed),{DB:db})).status,400);
+const impossibleGoal=structuredClone(casual);impossibleGoal.roadmap.videos[0].outcome='goal';
+assert.equal((await worker.fetch(ar('a','PUT',impossibleGoal),{DB:db})).status,400);
+assert.equal((await worker.fetch(ar('a','DELETE'),{DB:db})).status,200);
+console.log('PASS: casual practice and unscored clips save, false reference flags and unverified speed rejected.');
 console.log('PASS: guest account access, authenticated save/load, user separation and cross-origin protection.');
 // v24: personal progress identity, shared palette and all selectable club themes.
 {
@@ -378,7 +390,7 @@ console.log('PASS: malformed account payload, unauthorized save, zero-time video
  const ref=vm.runInNewContext('const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));'+app.slice(app.indexOf('function referenceCalibration('),app.indexOf('function clearReferenceCalibration('))+';referenceCalibration');
  const combine=vm.runInNewContext(study.slice(study.indexOf('function trialCounts('),study.indexOf('function renderTrials('))+study.slice(study.indexOf('function matchingTrialTotals('),study.indexOf('function calculateReferenceTrial('))+';matchingTrialTotals');
  const profile={age:22,dominance:'right'};
- assert.equal(JSON.stringify(combine([{profile,attempts:20,goals:3},{profile:{age:23},attempts:30,goals:20},{profile,attempts:10,goals:2}],profile)),JSON.stringify({attempts:30,goals:5,count:2}));
+ assert.equal(JSON.stringify(combine([{profile,attempts:20,goals:3},{profile:{age:23},attempts:30,goals:20},{profile,attempts:10,goals:2},{profile,attempts:100,goals:100,standard:false}],profile)),JSON.stringify({attempts:30,goals:5,count:2}));
  const base=.18,body=1,foot='right',tech=6,t={x:.8,y:.82},s={dist:22,angle:0,wall:0,wallSize:4,power:.72,curve:.20};
  const before=mechanics.factors(base,body,foot,t,s,0,tech).p,calibrated=ref(base,before,20,3);
  assert.equal(calibrated,ref(base,before,20,3));

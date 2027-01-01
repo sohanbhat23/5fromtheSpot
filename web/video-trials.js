@@ -24,7 +24,7 @@ function validClipMetadata(duration,width,height){return Number.isFinite(duratio
 // unknown; the tracker never extrapolates a point into the saved measurement.
 const trackClamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function videoAnalysisSize(width,height){
- const scale=Math.min(1,1280/width,960/height);
+ const scale=Math.min(1,1280/Math.max(width,height),Math.sqrt(1e6/(width*height)));
  return {width:Math.max(1,Math.round(width*scale)),height:Math.max(1,Math.round(height*scale))};
 }
 function pixelAt(frame,x,y){
@@ -32,46 +32,61 @@ function pixelAt(frame,x,y){
  return [frame.data[k],frame.data[k+1],frame.data[k+2]];
 }
 function rgbDistance(a,b){return (Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])+Math.abs(a[2]-b[2]))/3}
+// Sample the actual circular boundary, not just a patch of light clothing.
+const RADIAL=Array.from({length:12},(_,i)=>[Math.cos(i*Math.PI/6),Math.sin(i*Math.PI/6)]);
 function ballAppearance(frame,x,y,r){
- const centre=pixelAt(frame,x,y),inner=[centre,pixelAt(frame,x+r*.43,y),pixelAt(frame,x-r*.43,y),pixelAt(frame,x,y+r*.43),pixelAt(frame,x,y-r*.43)];
+ const centre=pixelAt(frame,x,y),inner=[centre],outside=[],edge=[];
+ for(const [dx,dy] of RADIAL){
+  const inside=pixelAt(frame,x+dx*r*.65,y+dy*r*.65);
+  const near=pixelAt(frame,x+dx*r*.88,y+dy*r*.88);
+  const far=pixelAt(frame,x+dx*r*1.27,y+dy*r*1.27);
+  inner.push(inside);outside.push(far);edge.push(rgbDistance(near,far));
+ }
  const color=[0,0,0];for(const v of inner)for(let k=0;k<3;k++)color[k]+=v[k]/inner.length;
- const ring=[];for(let i=0;i<8;i++){const a=i*Math.PI/4;ring.push(pixelAt(frame,x+Math.cos(a)*r*1.55,y+Math.sin(a)*r*1.55))}
- const differences=ring.map(v=>rgbDistance(v,color)),contrast=differences.reduce((a,b)=>a+b,0)/8;
- const coverage=differences.filter(v=>v>Math.max(9,contrast*.4)).length/8;
+ const differences=outside.map((v,i)=>rgbDistance(v,inner[i+1])),contrast=differences.reduce((a,b)=>a+b,0)/12;
+ const coverage=differences.filter(v=>v>Math.max(9,contrast*.35)).length/12;
+ const edgeSupport=edge.filter(v=>v>Math.max(8,contrast*.30)).length/12;
+ const boundary=edge.reduce((a,b)=>a+b,0)/12;
  const texture=inner.reduce((a,v)=>a+rgbDistance(v,color),0)/inner.length;
- return {color,contrast,coverage,texture,radius:r};
+ return {color,contrast,coverage,texture,radius:r,edgeSupport,boundary};
 }
 function ballTemplate(frame,point){
  let best=null;
- for(const r of [1.5,2,3,4,5,6,8,10,12,15,18,24]){
-  const v=ballAppearance(frame,point.x,point.y,r),score=v.contrast*(.5+.5*v.coverage)-v.texture*.8-r*.35;
+ for(const r of [1.5,2,3,4,5,6,8,10,12,15,18,21,24,28,32,36,40,45,50,56,64]){
+  const v=ballAppearance(frame,point.x,point.y,r),score=v.contrast*(.25+.35*v.coverage+.4*v.edgeSupport)+v.boundary*.25-v.texture*.55-r*.12;
   if(!best||score>best.score)best={...v,score};
  }
  return best;
 }
 function shotGuide(a,b,t){
  const u=trackClamp((t-a.t)/(b.t-a.t),0,1);
- return {x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,u};
+ const ratio=trackClamp((b.template?.radius||1)/(a.template?.radius||1),.20,5);
+ // In a behind-the-kicker view the ball shrinks and apparently decelerates.
+ // Use perspective for large balls; a distant tiny ball has noisy size estimates.
+ const blend=(Math.max(a.template?.radius||0,b.template?.radius||0)>=14)? .9:0;
+ const fraction=u*(1-blend)+blend*u/(ratio+(1-ratio)*u);
+ const size=(a.template?.radius||1)*(1-fraction)+(b.template?.radius||1)*fraction;
+ return {x:a.x+(b.x-a.x)*fraction,y:a.y+(b.y-a.y)*fraction,u,size,large:blend>0};
 }
 function trackGuidedBall(frame,previous,guide,predicted,refs,expectedMove=6){
  if(Math.max(refs[0].contrast,refs[1].contrast)<7)return null;
- const w=frame.width,h=frame.height,sx=guide.u??.5,
- radius=trackClamp(refs[0].radius*(1-sx)+refs[1].radius*sx,1.5,24);
- const searchRadius=trackClamp(54+Math.hypot(guide.x-predicted.x,guide.y-predicted.y)*.65,54,132);
- // A fast ball can move far in one frame: search around both the guide and
- // extrapolated motion, retaining distinct promising candidates before refining.
- const step=radius<=4?2:3,shortlist=[],seen=new Set();
+ const w=frame.width,h=frame.height,sx=guide.u??.5;
+ const radius=trackClamp(guide.size||refs[0].radius*(1-sx)+refs[1].radius*sx,1.5,64);
+ const large=guide.large||radius>=12;
+ const searchRadius=trackClamp(large?Math.max(48,radius*2.8,expectedMove*1.4):54+Math.hypot(guide.x-predicted.x,guide.y-predicted.y)*.65,48,136);
+ const step=radius<=4?2:radius<=12?3:Math.max(4,Math.round(radius/5)),shortlist=[],seen=new Set();
+ const predictedWeight=large?.20:.065,guideWeight=large?.19:.105;
  function quick(x,y){
   if(x<1||y<1||x>=w-1||y>=h-1)return;
   const key=y*w+x;if(seen.has(key))return;seen.add(key);
   const v=pixelAt(frame,x,y),colorError=Math.min(rgbDistance(v,refs[0].color),rgbDistance(v,refs[1].color)),
    motion=previous?rgbDistance(v,pixelAt(previous,x,y)):20;
-  const score=colorError*.75+Math.hypot(x-guide.x,y-guide.y)*.105+Math.hypot(x-predicted.x,y-predicted.y)*.065+Math.max(0,23-motion)*1.15;
-  if(shortlist.length>=20&&shortlist[shortlist.length-1].score<=score)return;
-  const candidate={x,y,score},spacing=Math.max(3,radius*.7)**2;
+  const score=colorError*.75+Math.hypot(x-guide.x,y-guide.y)*guideWeight+Math.hypot(x-predicted.x,y-predicted.y)*predictedWeight+Math.max(0,23-motion)*1.15;
+  if(shortlist.length>=30&&shortlist[shortlist.length-1].score<=score)return;
+  const candidate={x,y,score},spacing=Math.max(3,radius*.40)**2;
   const duplicate=shortlist.findIndex(q=>(q.x-x)**2+(q.y-y)**2<spacing);
   if(duplicate>=0){if(shortlist[duplicate].score<=score)return;shortlist.splice(duplicate,1)}
-  shortlist.push(candidate);shortlist.sort((a,b)=>a.score-b.score);if(shortlist.length>20)shortlist.pop();
+  shortlist.push(candidate);shortlist.sort((a,b)=>a.score-b.score);if(shortlist.length>30)shortlist.pop();
  }
  for(const p of [guide,predicted]){
   const cx=Math.round(p.x),cy=Math.round(p.y);
@@ -79,30 +94,28 @@ function trackGuidedBall(frame,previous,guide,predicted,refs,expectedMove=6){
    for(let x=Math.max(1,cx-searchRadius|0);x<=Math.min(w-2,cx+searchRadius);x+=step)quick(x,y);
  }
  const refined=[],tested=new Set();
- for(const p of shortlist)for(let dy=-step;dy<=step;dy++)for(let dx=-step;dx<=step;dx++){
+ for(const p of shortlist)for(let dy=-step;dy<=step;dy+=large?2:1)for(let dx=-step;dx<=step;dx+=large?2:1){
   const x=p.x+dx,y=p.y+dy,key=y*w+x;if(x<1||x>=w-1||y<1||y>=h-1||tested.has(key))continue;tested.add(key);
   const motion=previous?rgbDistance(pixelAt(frame,x,y),pixelAt(previous,x,y)):25;
-  // A static line, logo or player detail must not be mistaken for a fast ball.
   if(previous&&expectedMove>4&&motion<7)continue;
-  for(const scale of [.75,1,1.33]){
-   const size=trackClamp(radius*scale,1.5,24),v=ballAppearance(frame,x,y,size);
+  for(const scale of (large?[.70,.85,1,1.18,1.38]:[.75,1,1.33])){
+   const size=trackClamp(radius*scale,1.5,64),v=ballAppearance(frame,x,y,size);
    const colorError=Math.min(rgbDistance(v.color,refs[0].color),rgbDistance(v.color,refs[1].color));
    const contrastMin=Math.max(8,Math.min(refs[0].contrast,refs[1].contrast)*.28);
-   if(v.contrast<contrastMin||v.coverage<.45||colorError>65)continue;
+   if(v.contrast<contrastMin||v.coverage<.48||colorError>65||v.edgeSupport<(large?.58:.40))continue;
    const contrastError=Math.min(Math.abs(v.contrast-refs[0].contrast),Math.abs(v.contrast-refs[1].contrast));
-   const score=colorError*.80+contrastError*.26+v.texture*.17+(1-v.coverage)*13+
-    Math.hypot(x-guide.x,y-guide.y)*.105+Math.hypot(x-predicted.x,y-predicted.y)*.075+
-    Math.max(0,23-motion)*.80+Math.abs(size-radius)*.7;
+   const score=colorError*.84+contrastError*.20+v.texture*.20+(1-v.coverage)*14+(1-v.edgeSupport)*(large?24:10)
+    +Math.hypot(x-guide.x,y-guide.y)*guideWeight+Math.hypot(x-predicted.x,y-predicted.y)*(large?.22:.075)
+    +Math.max(0,23-motion)*.68+Math.abs(size-radius)*.65;
    refined.push({x,y,radius:size,score,colorError,motion});
   }
  }
  refined.sort((a,b)=>a.score-b.score);
- const best=refined[0];if(!best||best.score>42)return null;
+ const best=refined[0];if(!best||best.score>(large?52:45))return null;
  const alternate=refined.find(p=>Math.hypot(p.x-best.x,p.y-best.y)>Math.max(7,best.radius*2.6));
  const separation=alternate?alternate.score-best.score:24;
- // Ambiguous candidates remain gaps rather than fabricated trajectories.
  if(separation<3.5)return null;
- return {...best,confidence:trackClamp(separation/20,0,1)*trackClamp(1-best.score/95,0,1)};
+ return {...best,confidence:trackClamp(separation/20,0,1)*trackClamp(1-best.score/105,0,1)};
 }
 function tracePrediction(guide,last,older,t){
  if(!last||t-last.t>.18)return guide;
@@ -110,11 +123,11 @@ function tracePrediction(guide,last,older,t){
  if(older&&last.t>older.t&&last.t-older.t<.2){
   const factor=trackClamp((t-last.t)/(last.t-older.t),0,2.5);
   x+=(last.x-older.x)*factor;y+=(last.y-older.y)*factor;
- }
- // The hand-confirmed end point gives a fallback when motion changes or the
- // ball passes behind a player. Never update velocity using an uncertain hit.
- return {x:.64*x+.36*guide.x,y:.64*y+.36*guide.y};
+ }else if(guide.large)return guide;
+ const weight=guide.large?.83:.64;
+ return {x:weight*x+(1-weight)*guide.x,y:weight*y+(1-weight)*guide.y};
 }
+function shouldTraceBackward(a,b){return a.template.radius>=14&&a.template.radius>b.template.radius*1.2}
 function traceTimes(a,b){
  const count=Math.min(150,Math.max(2,Math.ceil((b.t-a.t)*30)));
  return Array.from({length:count-1},(_,i)=>a.t+(b.t-a.t)*(i+1)/count);
@@ -215,10 +228,10 @@ function updateStage(next,custom=''){
   if(i===j)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');
  }
  const prompts={
-  kick:['Find the kick','Play or scrub to impact, pause, then tap the center of the ball.'],
-  finish:['Find the finish','Play or scrub to the last visible ball, then tap it.'],
+  kick:['Find the kick','Pause just after contact, when the ball is clear of your foot. Tap its center.'],
+  finish:['Find the finish','Tap the ball near the goal, target or last clear frame.'],
   ready:['Ready to trace','Both points are marked. Trace the ball between them.'],
-  tracking:['Tracing your shot','Following the visible ball between your marked points.'],
+  tracking:['Tracing your shot','Checking ball shape and motion between your marks.'],
   review:['Check the result','Review the path, choose the outcome and save.']
  };
  $('clipStageTitle').textContent=prompts[next][0];vnote(custom||prompts[next][1]);
@@ -246,7 +259,7 @@ function setClipVisibility(show){
 }
 function clearMarkers(){
  anchors=[];goalBox=[];trace=[];traceStats=null;mode='';resetZoom();confirmChanged();
- $('videoOutcome').value='';$('videoCrossing').checked=false;$('videoStandard').checked=false;$('videoDistance').value='';
+ $('videoOutcome').value='';$('videoOutcome').disabled=false;$('videoSetup').value='casual';$('videoStandardLabel').hidden=true;$('videoCrossing').checked=false;$('videoStandard').checked=false;$('videoDistance').value='';
  $('videoMeasureOptions').hidden=true;$('videoMeasureOptions').open=false;
  $('trackQuality').textContent='';$('addTrackPoint').textContent='Correct path';
  $('markGoal').textContent='Mark goal corners';
@@ -364,28 +377,34 @@ $('trackBall').addEventListener('click',async()=>{
  let completed=0,problem='';
  try{
   for(let j=1;j<anchors.length;j++){
-   const a=anchors[j-1],b=anchors[j],times=traceTimes(a,b);
-   await seek(a.t);if(run!==epoch)return;
+   const a=anchors[j-1],b=anchors[j],reverse=shouldTraceBackward(a,b),times=traceTimes(a,b);
+   // When the ball gets smaller, start with the isolated ball at the finish
+   // and work back towards the shoe. Searching from the crowded contact frame
+   // in this situation can latch onto the player's leg.
+   const first=reverse?b:a,second=reverse?a:b,clock=t=>reverse?-t:t;
+   if(reverse)times.reverse();
+   await seek(first.t);if(run!==epoch)return;
    rctx.drawImage(clip,0,0,raw.width,raw.height);
-   let previous=rctx.getImageData(0,0,raw.width,raw.height),last=a,older=null,oldGuide=a;
+   let previous=rctx.getImageData(0,0,raw.width,raw.height),last={...first,t:clock(first.t)},older=null,oldGuide=first;
    if(j===1)trace.push({...a,anchor:true});
    for(const t of times){
     if(run!==epoch)return;if(performance.now()>deadline)throw Error('Trace time limit');
     await seek(t);if(run!==epoch)return;
     rctx.drawImage(clip,0,0,raw.width,raw.height);
-    const frame=rctx.getImageData(0,0,raw.width,raw.height),guide=shotGuide(a,b,t),predicted=tracePrediction(guide,last,older,t);
-    const hit=trackGuidedBall(frame,previous,guide,predicted,[a.template,b.template],Math.hypot(guide.x-oldGuide.x,guide.y-oldGuide.y));
-    if(hit&&hit.confidence>=.12){older=last;last={...hit,t};trace.push(last);traceStats.detected++}
+    const frame=rctx.getImageData(0,0,raw.width,raw.height),guide=shotGuide(first,second,t),predicted=tracePrediction(guide,last,older,clock(t));
+    const hit=trackGuidedBall(frame,previous,guide,predicted,[first.template,second.template],Math.hypot(guide.x-oldGuide.x,guide.y-oldGuide.y));
+    if(hit&&hit.confidence>=.12){older=last;last={...hit,t:clock(t)};trace.push({...hit,t});traceStats.detected++}
     else trace.push({t,missing:true});
     previous=frame;oldGuide=guide;completed++;
     $('trackProgress').value=completed;$('trackProgressText').textContent='Tracing '+completed+' / '+total+' frames';
-    if(completed%2===0){drawClip();await new Promise(r=>setTimeout(r,0))}
+    if(completed%2===0){trace.sort((x,y)=>x.t-y.t);drawClip();await new Promise(r=>setTimeout(r,0))}
    }
-   trace.push({...b,anchor:true});
+   trace.push({...b,anchor:true});trace.sort((x,y)=>x.t-y.t);
   }
  }catch(e){if(run!==epoch)return;problem='Trace stopped before completion. The confirmed points are kept; add a correction or save your verified result.'}
  finally{
   if(run===epoch){
+   trace.sort((x,y)=>x.t-y.t);
    try{await seek(finish().t)}catch{}
    if(run!==epoch)return;reviewTrace(problem);
   }
@@ -434,19 +453,30 @@ $('videoOutcome').addEventListener('change',()=>{
 for(const id of ['videoDistance','videoCrossing','videoStandard'])$(id).addEventListener('input',()=>{confirmChanged();showVideoMetrics()});
 $('saveVideoTrial').addEventListener('click',()=>{
  const m=videoMeasurements(),a=start(),b=finish();
- if(!loaded||busy||stage!=='review'||mode==='goal'||mode==='correction'||Number($('age').value)<13||!a||!b||b.t-a.t<.08||b.t-a.t>5||!['goal','save','wall','miss'].includes(m.outcome)||!$('videoVerify').checked){
+ if(!loaded||busy||stage!=='review'||mode==='goal'||mode==='correction'||Number($('age').value)<13||!a||!b||b.t-a.t<.08||b.t-a.t>5||!['goal','save','wall','miss','unscored'].includes(m.outcome)||!$('videoVerify').checked){
   $('reviewError').textContent='Finish the review, choose the shot result and confirm it.';return
  }
- const type=$('videoType').value,standard=type==='free-kick'&&$('videoStandard').checked,id=makeId(),profile=trialProfile();
+ const type=$('videoType').value,setup=$('videoSetup').value;
+ if(!['casual','small-goal','empty-goal','keeper','no-goal','reference'].includes(setup)||(setup==='no-goal'&&m.outcome!=='unscored')){$('reviewError').textContent='Choose a valid practice setup and result.';return}
+ const standard=type==='free-kick'&&setup==='reference'&&$('videoStandard').checked&&m.outcome!=='unscored',id=makeId(),profile=trialProfile();
+ if(setup==='reference'&&!standard){$('reviewError').textContent='Confirm the reference conditions and a scored result, or choose casual practice.';return}
  // The confirmed outcome calibrates comparable trials. The estimated path is
  // never saved or used as a probability label; speed and placement are optional.
- roadmap.videos.push({id,date:dailyKey(),type,...m,standard});if(roadmap.videos.length>500)roadmap.videos.shift();
- if(standard){roadmap.trials.push({id,date:dailyKey(),source:'video',profile,attempts:1,goals:m.outcome==='goal'?1:0});applyMatchingTrials(roadmap.trials.at(-1));renderTrials()}
+ roadmap.videos.push({id,date:dailyKey(),type,...m,standard,setup});if(roadmap.videos.length>500)roadmap.videos.shift();
+ if(standard){roadmap.trials.push({id,date:dailyKey(),source:'video',standard:true,setup:'reference',profile,attempts:1,goals:m.outcome==='goal'?1:0});if(roadmap.trials.length>1000)roadmap.trials.shift();applyMatchingTrials(roadmap.trials.at(-1));renderTrials()}
  saveRoadmap();if(typeof queueAccountAutosave==='function')queueAccountAutosave();
- resetClip();$('videoFile').value='';$('videoStatus').textContent=standard?'Shot saved; prediction updated. Include misses.':'Shot saved in My Progress.';
+ resetClip();$('videoFile').value='';$('videoStatus').textContent=standard?'Shot saved; prediction updated. Include misses.':'Practice shot saved in My Progress.';
 });
 $('resetVideo').addEventListener('click',()=>{resetClip();$('videoFile').value='';$('videoStatus').textContent='Choose another clip.'});
-function updateDrill(){const fk=$('videoType').value==='free-kick';$('videoStandard').disabled=!fk;$('videoStandardLabel').hidden=!fk;$('videoStandard').checked=false;confirmChanged()}
+function updateDrill(){const fk=$('videoType').value==='free-kick';$('videoReferenceOption').disabled=!fk;if(!fk&&$('videoSetup').value==='reference')$('videoSetup').value='casual';updateVideoSetup()}
+function updateVideoSetup(){
+ const reference=$('videoType').value==='free-kick'&&$('videoSetup').value==='reference';
+ $('videoStandard').disabled=!reference;$('videoStandardLabel').hidden=!reference;$('videoStandard').checked=false;
+ $('videoOutcome').disabled=$('videoSetup').value==='no-goal';
+ if($('videoSetup').value==='no-goal'){$('videoOutcome').value='unscored';$('videoMeasureOptions').hidden=true;$('videoMeasureOptions').open=false;goalBox=[];if(mode==='goal')mode='';$('markGoal').textContent='Mark goal corners';$('videoCrossing').checked=false}
+ confirmChanged();showVideoMetrics();
+}
+$('videoSetup').addEventListener('change',updateVideoSetup);
 $('videoType').addEventListener('change',updateDrill);
 window.syncVideoAccess=function(active){
  const eligible=Number($('age').value)>=13;$('videoFile').disabled=!eligible;

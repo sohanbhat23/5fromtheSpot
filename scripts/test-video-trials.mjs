@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {performance} from 'node:perf_hooks';
 const src=fs.readFileSync('web/video-trials.js','utf8'),html=fs.readFileSync('web/index.html','utf8');
-const cv=vm.runInNewContext(src.slice(0,src.indexOf('(()=>{'))+';({ballTemplate,trackGuidedBall,shotGuide,tracePrediction,traceTimes})');
+const cv=vm.runInNewContext(src.slice(0,src.indexOf('(()=>{'))+';({ballTemplate,trackGuidedBall,shotGuide,tracePrediction,traceTimes,shouldTraceBackward})');
 // Controlled, textured synthetic pitch: a small moving ball, static white lines,
 // round distractor, exposure changes, shrinking ball, rapid travel and occlusions.
 function frame(w,h,p,{radius=4,phase=0,hidden=false,cam=0,dark=false,decoys=true}={}){
@@ -48,6 +48,34 @@ for(const scenario of cases){
  assert(errors.length>=.90*(n-1-(scenario.lost?.length||0)),scenario.name+' too many missing detections');
  assert(Math.max(...errors)<=3,scenario.name+' bad ball estimate');
  console.log('Ball fixture:',scenario.name,errors.length+'/'+(n-1-(scenario.lost?.length||0)),'max error',Math.max(...errors).toFixed(2),'px');
+}
+// Behind-the-kicker perspective: a pale moving boot/trouser leg alongside a
+// rapidly shrinking ball. Trace back from the clear endpoint rather than the
+// crowded strike frame. All pixel locations are generated; no private footage.
+{
+ const w=540,h=960,n=14,r0=30,r1=9,points=Array.from({length:n+1},(_,i)=>{
+  const u=i/n,f=u/(r1/r0+(1-r1/r0)*u);
+  return {x:Math.round(220+120*f),y:Math.round(670-280*f-20*Math.sin(Math.PI*u)),t:i/30,r:r0*(1-f)+r1*f};
+ });
+ const frames=points.map((p,i)=>{
+  const f=frame(w,h,p,{radius:p.r,phase:i,decoys:false}),legX=Math.round(196+26*Math.sin(Math.PI*i/n)),legY=Math.round(660-120*Math.sin(Math.PI*i/n));
+  for(let y=legY-65;y<legY+34;y++)for(let x=legX-26;x<legX+35;x++){
+   if(x<0||x>=w||y<0||y>=h||Math.hypot(x-p.x,y-p.y)<=p.r)continue;
+   if((Math.abs(x-legX)<19&&y<legY+18)||Math.hypot((x-legX-10)/24,(y-legY-19)/13)<1){
+    const k=(y*w+x)*4;f.data[k]=234;f.data[k+1]=224;f.data[k+2]=212;
+   }
+  }
+  return f;
+ });
+ const a={...points[0],template:cv.ballTemplate(frames[0],points[0])},b={...points[n],template:cv.ballTemplate(frames[n],points[n])};
+ assert(cv.shouldTraceBackward(a,b),'Receding ball should trace from the clear endpoint');
+ let last={...b,t:-b.t},older=null,oldGuide=b,accepted=0,max=0;
+ for(let i=n-1;i>0;i--){
+  const p=points[i],g=cv.shotGuide(b,a,p.t),pred=cv.tracePrediction(g,last,older,-p.t);
+  const hit=cv.trackGuidedBall(frames[i],frames[i+1],g,pred,[b.template,a.template],Math.hypot(g.x-oldGuide.x,g.y-oldGuide.y));oldGuide=g;
+  if(hit&&hit.confidence>=.12){const error=Math.hypot(hit.x-p.x,hit.y-p.y);assert(error<Math.max(5,p.r*.55),'Followed leg instead of ball: '+error);max=Math.max(max,error);accepted++;older=last;last={...hit,t:-p.t}}
+ }
+ assert(accepted>=(n-1)*.85,'Receding ball lost too many times');console.log('PASS: backward tracking with moving leg distractor, '+accepted+'/'+(n-1)+' detected; max '+max.toFixed(2)+' px.');
 }
 assert.equal(cv.traceTimes({t:0},{t:5}).length,149);
 assert(cv.traceTimes({t:0},{t:.8}).length>15);
@@ -109,7 +137,16 @@ const mid=point(.2);await $('trackCanvas').emit('pointerdown',{clientX:mid.x,cli
 assert.equal($('trackBall').textContent,'Retrace shot');await $('trackBall').emit('click');assert(!$('trackReview').hidden);
 $('videoOutcome').value='goal';await $('videoOutcome').emit('change');
 assert(!$('videoMeasureOptions').hidden);$('videoVerify').checked=true;await $('saveVideoTrial').emit('click');
-assert.equal(roadmap.videos.length,1);assert.equal(roadmap.videos[0].speed,null);assert.equal(roadmap.videos[0].zone,null);assert.equal(calibrated,0);assert.equal(saved,1);assert.equal(revoked,1);assert($('videoEditor').hidden&&!$('videoUpload').hidden);
+assert.equal(roadmap.videos.length,1);assert.equal(roadmap.videos[0].setup,'casual');assert.equal(roadmap.videos[0].speed,null);assert.equal(roadmap.videos[0].zone,null);assert.equal(calibrated,0);assert.equal(saved,1);assert.equal(revoked,1);assert($('videoEditor').hidden&&!$('videoUpload').hidden);
+// A clip with no visible goal can still be tracked and saved without
+// inventing a miss or feeding the match calibration.
+clip.currentTime=0;$('videoFile').files=[file];await $('videoFile').emit('change');
+await new Promise(r=>setTimeout(r,0));await clip.emit('loadeddata');
+await $('trackCanvas').emit('pointerdown',{clientX:35,clientY:125});
+clip.currentTime=.4;await new Promise(r=>setTimeout(r,0));await $('trackCanvas').emit('pointerdown',{clientX:265,clientY:60});
+await $('trackBall').emit('click');$('videoSetup').value='no-goal';await $('videoSetup').emit('change');
+assert.equal($('videoOutcome').value,'unscored');assert($('videoMeasureOptions').hidden);$('videoVerify').checked=true;await $('saveVideoTrial').emit('click');
+assert.equal(roadmap.videos.length,2);assert.equal(roadmap.videos[1].outcome,'unscored');assert.equal(roadmap.videos[1].standard,false);assert.equal(calibrated,0);
 $('age').value='12';win.syncVideoAccess(true);assert($('videoFile').disabled);await $('videoFile').emit('change');assert($('videoEditor').hidden);
 assert(html.includes('On iPhone, iPad, or Mac, choose Photo Library.'));
 console.log('PASS: step-by-step editor, two anchors, invalid finish, review gate, midpoint correction, save without unverifiable measurements, cleanup and underage access.');

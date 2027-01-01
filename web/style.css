@@ -392,7 +392,8 @@ body:not(.on-start) .navitem{min-height:44px}
 .clip-review-head .note{margin:5px 0 10px;line-height:1.4}
 .clip-corrections{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .clip-corrections button{min-height:40px;padding:8px 12px}
-.clip-outcome{margin:15px 0}
+.clip-outcome{margin:15px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:520px){.clip-outcome{grid-template-columns:1fr;gap:8px}}
 .clip-outcome select{width:100%}
 .video-measure-options{margin:12px 0;padding:12px 0;border-block:1px solid #c9bbce}
 .video-measure-options summary{cursor:pointer;font-weight:700}
