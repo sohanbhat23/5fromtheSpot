@@ -27,6 +27,9 @@ jobs:
       - run: python -m pip install numpy
       - run: python research/vision/test_pipeline.py
       - run: npm run verify && node scripts/port-test.mjs
-      - run: npm install --no-save playwright@1.58.2
-      - run: npx playwright install --with-deps chromium
-      - run: node scripts/mobile-video-test.cjs
+      - run: npm install --no-save --no-package-lock playwright@1.58.2 @sparticuz/chromium@143.0.4
+      - name: Run mobile and video tests in pinned Chromium
+        run: |
+          export BROWSER_EXECUTABLE="$(node -e 'require("@sparticuz/chromium").executablePath().then(console.log)')"
+          test -x "$BROWSER_EXECUTABLE"
+          node scripts/mobile-video-test.cjs
