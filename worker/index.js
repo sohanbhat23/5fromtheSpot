@@ -53,7 +53,7 @@ function normalizeProgress(p){
  if(!isObject(p)||p.version!==1||!isObject(p.profile)||p.profile.version!==1||!isObject(p.profile.values)||!isObject(p.roadmap))return null;
  const v=p.profile.values,r=p.roadmap;
  if(!boundedText(v.displayName,35)||!v.displayName.trim()||!['left','right','both'].includes(p.profile.foot)||!Object.values(v).every(x=>typeof x==='boolean'||typeof x==='string'&&x.length<=150)||Object.keys(v).length>45)return null;
- const ranges={age:[14,75],height:[120,230],weight:[35,180],level:[0,7],practice:[0,3],strength:[1,10],technique:[1,10],goals:[0,1000],attempts:[1,1000],jerseyNumber:[0,99]};
+ const ranges={age:[10,75],height:[110,230],weight:[20,180],level:[0,7],practice:[0,3],strength:[1,10],technique:[1,10],goals:[0,1000],attempts:[1,1000],jerseyNumber:[0,99]};
  for(const [k,[min,max]] of Object.entries(ranges))if(v[k]!=null&&(!String(v[k]).trim()||!integer(Number(v[k]),min,max)))return null;
  if(v.calibrate===true&&(!integer(Number(v.goals),0,1000)||!integer(Number(v.attempts),1,1000)||Number(v.goals)>Number(v.attempts)))return null;
  const choices={avatarGender:['M','W'],hairStyle:['crop','buzz','fade','curls','side','long','waves','braids','pony','bun'],jerseyType:['crew','collar'],jerseyPattern:['plain','stripes','hoops','sleeves'],faceShape:['natural','round','square','oval'],facialHair:['none','stubble','mustache','beard']};
@@ -82,7 +82,7 @@ async function account(request,env){
   if(request.method==='DELETE'){await env.DB.prepare('DELETE FROM account_progress WHERE user_id = ?').bind(id).run();return send({deleted:true})}
   if(!request.headers.get('content-type')?.startsWith('application/json'))return send({error:'Invalid format'},415);
   const body=await request.text();if(body.length>850000)return send({error:'Progress record is too large'},413);
-  let input;try{input=JSON.parse(body)}catch{return send({error:'Malformed JSON'},400)}const data=normalizeProgress(input);if(!data)return send({error:'Invalid progress record'},400);
+  let input;try{input=JSON.parse(body)}catch{return send({error:'Malformed JSON'},400)}const data=normalizeProgress(input);if(!data)return send({error:'Invalid progress record'},400);if(!integer(Number(data.profile.values.age),13,75))return send({error:'Account progress is available for ages 13 and older.'},403);
   const now=new Date().toISOString(),expected=request.headers.get('x-progress-version');
   if(expected==='new'){const result=await env.DB.prepare('INSERT INTO account_progress (user_id,payload,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO NOTHING').bind(id,JSON.stringify(data),now).run();if(result.meta?.changes!==1)return send({error:'An account copy already exists. Load it before saving.'},409);return send({saved:true,updatedAt:now})}
   if(expected){const result=await env.DB.prepare('UPDATE account_progress SET payload = ?, updated_at = ? WHERE user_id = ? AND updated_at = ?').bind(JSON.stringify(data),now,id,expected).run();if(result.meta?.changes!==1)return send({error:'Saved progress changed on another device. Load or save manually before autosaving.'},409);return send({saved:true,updatedAt:now})}

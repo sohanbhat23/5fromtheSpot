@@ -262,3 +262,55 @@ body:not(.on-start) .navitem{min-height:44px}
 .whatif-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:12px;align-items:center;margin-top:14px;border-top:1px solid var(--border);padding-top:12px}.whatif-results small{font-size:12px;display:block}.whatif-results strong{font:700 27px var(--pixel);color:var(--lab-jerseyInk)}.progress-privacy{border-top:1px solid var(--border);margin-top:22px}.account-panel #accountAutoLabel{grid-column:1/-1}
 @media(max-width:760px){.nav-full{display:none}.nav-short{display:inline}body:not(.on-start) .navitem[data-view=play].active{background:#14d8dc;color:#240b30;border-color:#008b90}.whatif-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.whatif-results{grid-template-columns:repeat(3,minmax(0,1fr))}.whatif-results button{grid-column:1/-1;text-align:left;min-height:44px}.whatif-results strong{font-size:23px}.whatif-results small{font-size:11px}}
 .account-panel #accountAutoLabel[hidden]{display:none}.account-panel #accountAutoLabel:has(input:disabled){opacity:.7}
+
+/* Phone-first play and avatar editing; desktop composition is unchanged. */
+@media(max-width:760px){
+ body[data-view=home] header,body[data-view=play] header{position:relative;top:auto}
+ body[data-view=home] main,body[data-view=play] main{padding:8px 3% 24px}
+ .builder-heading{margin-bottom:12px;padding-bottom:10px;gap:4px}
+ .builder-heading h1{font-size:clamp(33px,8vw,56px);line-height:.9}
+ .builder-heading p{font-size:14px;margin:5px 0}
+ .builder-shell{gap:8px;overflow:visible;scroll-margin-top:4px}
+ .custom-preview{position:sticky;top:0;z-index:15;display:grid;grid-template-columns:92px minmax(0,1fr);padding:6px 8px;gap:8px;min-height:0;background:#210c2d;color:#fff}
+ .custom-preview .kit-title{margin:0;display:block}
+ .custom-preview .kit-title h2{color:#fff;font-size:15px;margin:0 0 4px}
+ .custom-preview .kit-title #kitNumber{font-size:27px;color:#14d8dc}
+ .custom-preview .kit-pitch{min-height:102px;height:102px;justify-content:center}
+ .custom-preview .kit-pitch canvas{width:66px;height:auto;max-height:88px;object-fit:contain;margin-bottom:8px}
+ .custom-preview .kit-bottom{padding:3px 6px;min-height:19px}
+ .custom-preview .kit-bottom strong{font-size:12px;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .custom-preview .kit-bottom span{font-size:10px}
+ .custom-panel{scroll-margin-top:112px}
+ .custom-tabs button{min-height:42px;padding:6px 2px;font-size:12px}
+ .custom-panel input,.custom-panel select,.custom-panel button{scroll-margin-top:120px}
+ .gamegrid{gap:12px}
+ #playPage .hero{display:none}
+ .gamegrid .center{display:flex;flex-direction:column;gap:6px}
+ .gamegrid .score{margin:0;padding:6px 8px;min-height:56px}
+ .scoremid>div{font-size:32px}
+ .score .miniavatar{width:30px;height:36px;flex:0 0 30px}
+ .arcade.panel{padding:6px;display:flex;flex-direction:column;gap:5px}
+ .arcade .paneltop{padding:0 0 4px;margin:0}
+ .arcade .paneltop h2{font-size:15px;line-height:1.15}
+ .arcade .game-settings{margin:0;gap:8px;padding:0;order:0}
+ .arcade .game-settings button,.arcade .game-settings label{min-height:30px;font-size:12px}
+ .arcade .canvaswrap{order:1}
+ .arcade .canvaswrap canvas{display:block;width:100%;height:auto;max-width:55.5svh;max-height:none;margin-inline:auto}
+ .arcade .shot-primary{order:2;margin:0;padding:4px 0 0;border-top:0;gap:8px}
+ .arcade .shot-primary label{font-size:13px;line-height:1.2}
+ .arcade .shot-primary input[type=range]{min-height:44px;margin:0}
+ .arcade .shotresult{order:3;margin:0;padding:4px 6px;min-height:24px;font-size:13px}
+ .arcade .actionrow{order:4;position:static;margin:0;padding:0;gap:5px}
+ .arcade .actionrow button{min-height:44px}
+ .arcade .tutorial-box{order:0}
+ .arcade #postMatch{order:5}
+ .arcade .setup-status{order:6;margin:0}
+ .arcade .setup-controls{order:7;margin:0;padding:5px 0 0}
+ .arcade .shotsettings{order:8;margin-top:0}
+ .arcade .gamehelp{order:9;margin:0;font-size:11px}
+ .arcade .venue-reference{order:10;margin:0;font-size:10px}
+}
+@media(max-width:760px) and (max-height:680px){
+ .arcade .canvaswrap canvas{max-width:50.4svh}
+ body[data-view=play] header .header-end{display:none}
+}
