@@ -10,6 +10,7 @@
     "verify": "npm run build && npm test && npm run test:security"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.6.4"
+    "@electric-sql/pglite": "0.6.4",
+    "onnxruntime-web": "1.22.0"
   }
 }

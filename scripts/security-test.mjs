@@ -175,7 +175,7 @@ assert(!cv.validClipMetadata(31,1920,1080));assert(!cv.validClipMetadata(2,4096,
 console.log('PASS: site-level OTP/verify quotas, shared-IP and global limits, fail-closed storage outages, normalizing email and IPv6, oversized/invalid requests, and video signature/metadata limits.');
 const sql=fs.readFileSync('supabase/migrations/20270101000000_auth_rate_limits.sql','utf8');
 assert.match(sql,/enable row level security/i);assert.match(sql,/revoke all on function.*from public, anon, authenticated/i);
-const vercel=JSON.parse(fs.readFileSync('vercel.json'));assert.equal(vercel.buildCommand,'npm run verify');assert(vercel.headers[0].headers.some(h=>h.key==='Content-Security-Policy'&&h.value.includes("script-src 'self';")&&h.value.includes("object-src 'none'")));
+const vercel=JSON.parse(fs.readFileSync('vercel.json'));assert.equal(vercel.buildCommand,'npm run verify');assert(vercel.headers[0].headers.some(h=>h.key==='Content-Security-Policy'&&h.value.includes("script-src 'self' 'wasm-unsafe-eval';")&&!h.value.includes("'unsafe-eval'")&&h.value.includes("object-src 'none'")));
 const scan=(dir)=>{for(const e of fs.readdirSync(dir,{withFileTypes:true})){const path=dir+'/'+e.name;if(e.isDirectory())scan(path);else if(/\.(js|html|css|svg)$/.test(e.name)){const content=fs.readFileSync(path,'utf8');assert(!/sb_secret_[A-Za-z0-9_-]{15,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|postgres(?:ql)?:\/\/[^\s"']+:[^\s"']+@|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{15,}/.test(content),'Private credential pattern in '+path)}}};
 scan('public');for(const path of ['.env','.env.local','.git','server','supabase'])assert(!fs.existsSync('public/'+path));
 console.log('PASS: production build credential/file scan, CSP and deployment test gate.');
