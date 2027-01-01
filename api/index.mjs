@@ -1,9 +1,11 @@
 import worker from '../worker/index.js';
 import {createDB} from '../server/db.mjs';
 import {createAuth} from '../server/auth.mjs';
+import {createRateLimiter} from '../server/rate-limit.mjs';
 const env=process.env;
 const db=createDB({url:env.SUPABASE_URL||env.NEXT_PUBLIC_SUPABASE_URL,key:env.SUPABASE_SERVICE_ROLE_KEY});
-const auth=createAuth({url:env.SUPABASE_URL||env.NEXT_PUBLIC_SUPABASE_URL,key:db&&env.ENABLE_EMAIL_AUTH==='true'?(env.SUPABASE_ANON_KEY||env.NEXT_PUBLIC_SUPABASE_ANON_KEY):undefined});
+const limiter=createRateLimiter({url:env.SUPABASE_URL||env.NEXT_PUBLIC_SUPABASE_URL,key:env.SUPABASE_SERVICE_ROLE_KEY,trustedProxy:env.VERCEL==='1'});
+const auth=createAuth({limiter,url:env.SUPABASE_URL||env.NEXT_PUBLIC_SUPABASE_URL,key:db&&env.ENABLE_EMAIL_AUTH==='true'?(env.SUPABASE_ANON_KEY||env.NEXT_PUBLIC_SUPABASE_ANON_KEY):undefined});
 const routes=new Set(['account','fpl','model','health','research','research/evaluation','cron']);
 const failure=(error,status)=>Response.json({error},{status,headers:{'Cache-Control':'no-store'}});
 export default {async fetch(request){

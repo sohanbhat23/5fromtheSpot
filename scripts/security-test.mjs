@@ -3,13 +3,14 @@ import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {clientAddress} from '../server/rate-limit.mjs';
 const ROOT=process.cwd(),BASE='https://test.game.invalid';
 const ids=['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'];
 const email=i=>'fixture'+i+'@example.invalid';
 const profile=name=>({version:1,profile:{version:1,values:{displayName:name,age:'22'},foot:'right'},roadmap:{matches:[],trials:[],videos:[]}});
 const records=new Map(ids.map((id,i)=>[id,{payload:JSON.stringify(profile('Fixture '+i)),updated_at:'2027-01-01T00:00:00Z'}]));
 const study=new Map(ids.map((id,i)=>[id,{status:'complete',forecast:.2,goals:i}]));
-let authCalls={otp:0,verify:0},dbCalls=[];
+let authCalls={otp:0,verify:0},dbCalls=[],quota=new Map(),quotaDown=false;
 const mockFetch=async(input,opts={})=>{
  let u=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);
  assert.equal(u.hostname,'synthetic.supabase.invalid','NO NETWORK OR REAL DATA');
@@ -20,6 +21,15 @@ const mockFetch=async(input,opts={})=>{
  }
  if(u.pathname==='/auth/v1/otp'){authCalls.otp++;return Response.json({});}
  if(u.pathname==='/auth/v1/verify'){authCalls.verify++;return Response.json({error:'invalid'},{status:400});}
+ if(u.pathname==='/rest/v1/rpc/consume_auth_rate_limit'){
+  assert.equal(h.get('Authorization'),'Bearer fixture-service');
+  const data=JSON.parse(opts.body);assert.match(data.p_email_hash,/^[a-f0-9]{64}$/);assert.match(data.p_ip_hash,/^[a-f0-9]{64}$/);
+  assert(!opts.body.includes('@')&&!opts.body.includes('192.0.2.'));
+  if(quotaDown)return Response.json({},{status:503});
+  const limits=data.p_action==='otp'?[3,10,120]:[10,40,600],keys=[data.p_email_hash,data.p_ip_hash,'global'].map((x,i)=>data.p_action+':'+i+':'+x);
+  if(keys.some((k,i)=>(quota.get(k)||0)>=limits[i]))return Response.json(600);
+  keys.forEach(k=>quota.set(k,(quota.get(k)||0)+1));return Response.json(0);
+ }
  if(u.pathname.startsWith('/rest/v1/')){
   assert.equal(h.get('Authorization'),'Bearer fixture-service');
   const tab=u.pathname.split('/').at(-1),col=tab==='account_progress'?'user_id':'owner_id',store=tab==='account_progress'?records:study;
@@ -64,12 +74,30 @@ const canary='<svg/onload=xss=1>';
 const injected=await call('/api/account',{account:'a',method:'PUT',body:profile(canary)});
 assert.equal(injected.status,400);assert.equal((await call('/api/account',{account:'a',method:'PUT',body:profile('François 李')})).status,200);
 assert.equal((await call('/api/account',{account:'a',method:'PUT',body:profile('x'.repeat(100))})).status,400);
+const otp=await Promise.all(Array.from({length:50},()=>call('/api/auth/otp',{method:'POST',body:{email:email(0)},headers:{'x-forwarded-for':'192.0.2.12'}})));
+const verify=await Promise.all(Array.from({length:50},(_,i)=>call('/api/auth/verify',{method:'POST',body:{email:email(0),token:String(100000+i)},headers:{'x-forwarded-for':'192.0.2.12'}})));
+console.log('Simulated 50 same-address OTP requests: upstream forwarded',authCalls.otp,'site 429',otp.filter(r=>r.status===429).length);
+console.log('Simulated 50 invalid code submissions: upstream forwarded',authCalls.verify,'site 429',verify.filter(r=>r.status===429).length);
+assert.equal(otp.filter(r=>r.status===429).length,47);assert.equal(authCalls.otp,3);
+assert.equal(verify.filter(r=>r.status===400).length,10);assert.equal(verify.filter(r=>r.status===429).length,40);assert.equal(authCalls.verify,10);
+assert.equal(otp.find(r=>r.status===429).headers.get('Retry-After'),'600');
+assert.equal((await call('/api/auth/otp',{method:'POST',body:{email:'  '+email(0).toUpperCase()+'  '},headers:{'x-forwarded-for':'192.0.2.13'}})).status,429);
+quota.clear();
+const ipFlood=await Promise.all(Array.from({length:20},(_,i)=>call('/api/auth/otp',{method:'POST',body:{email:'ip'+i+'@test.invalid'},headers:{'x-forwarded-for':'192.0.2.44'}})));
+assert.equal(ipFlood.filter(r=>r.status===200).length,10);
+quota.clear();
+const distributed=await Promise.all(Array.from({length:130},(_,i)=>call('/api/auth/otp',{method:'POST',body:{email:'global'+i+'@test.invalid'},headers:{'x-forwarded-for':'192.0.2.'+(i+1)}})));
+assert.equal(distributed.filter(r=>r.status===200).length,120);
+quotaDown=true;const before=authCalls.otp;
+assert.equal((await call('/api/auth/otp',{method:'POST',body:{email:'new@test.invalid'}})).status,503);assert.equal(authCalls.otp,before);
 assert.equal((await call('/api/auth/otp',{method:'POST',body:{email:'a'.repeat(5100)}})).status,413);
 assert.equal((await call('/api/auth/otp',{method:'POST',body:{email:['a@test.invalid']}})).status,400);
 assert.equal((await call('/api/auth/otp',{method:'POST',body:{email:'a@test.invalid'},headers:{origin:'https://other.invalid'}})).status,403);
 assert.equal((await call('/api/auth/otp',{method:'GET'})).status,405);
-assert.equal(authCalls.otp,0);
-console.log('PASS: bounded authentication JSON and invalid/cross-origin request rejection before contacting provider.');
+assert.equal(clientAddress(new Request(BASE,{headers:{'x-forwarded-for':'2001:db8::1'}}),true),'2001:db8:0:0::/64');
+assert.equal(clientAddress(new Request(BASE,{headers:{'x-forwarded-for':'2001:db8::2'}}),true),'2001:db8:0:0::/64');
+assert.equal(clientAddress(new Request(BASE,{headers:{'x-forwarded-for':'192.0.2.1'}}),false),'unknown');
+assert.equal(clientAddress(new Request(BASE,{headers:{'x-forwarded-for':'192.0.2.1, 192.0.2.2'}}),true),'unknown');
 const src=fs.readFileSync('web/video-trials.js','utf8'),context=vm.createContext({Uint8Array,DataView,String});
 const cv=vm.runInContext(src.slice(0,src.indexOf('(()=>{'))+';({validVideoSignature,validVideoFile,validClipMetadata})',context);
 const file=(name,bytes,type='video/mp4',size)=>({name,type,size:size??bytes.length,slice:(a,b)=>new Blob([bytes.slice(a,b)])});
@@ -82,7 +110,9 @@ assert(!await cv.validVideoSignature(file('wrong.webm',mp4,'video/webm')));
 assert(!await cv.validVideoSignature(file('too-big.mp4',mp4,'video/mp4',104857601)));
 assert(!await cv.validVideoSignature(file('broken.mp4',mp4.slice(0,8))));
 assert(!cv.validClipMetadata(31,1920,1080));assert(!cv.validClipMetadata(2,4096,4096));
-console.log('PASS: video signature and metadata limits; valid WebM/MP4 header and spoofed, oversized and malformed files.');
+console.log('PASS: site-level OTP/verify quotas, shared-IP and global limits, fail-closed storage outages, normalizing email and IPv6, oversized/invalid requests, and video signature/metadata limits.');
+const sql=fs.readFileSync('supabase/migrations/20270101000000_auth_rate_limits.sql','utf8');
+assert.match(sql,/enable row level security/i);assert.match(sql,/revoke all on function.*from public, anon, authenticated/i);
 const vercel=JSON.parse(fs.readFileSync('vercel.json'));assert.equal(vercel.buildCommand,'npm run verify');assert(vercel.headers[0].headers.some(h=>h.key==='Content-Security-Policy'&&h.value.includes("script-src 'self';")&&h.value.includes("object-src 'none'")));
 const scan=(dir)=>{for(const e of fs.readdirSync(dir,{withFileTypes:true})){const path=dir+'/'+e.name;if(e.isDirectory())scan(path);else if(/\.(js|html|css|svg)$/.test(e.name)){const content=fs.readFileSync(path,'utf8');assert(!/sb_secret_[A-Za-z0-9_-]{15,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|postgres(?:ql)?:\/\/[^\s"']+:[^\s"']+@|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{15,}/.test(content),'Private credential pattern in '+path)}}};
 scan('public');for(const path of ['.env','.env.local','.git','server','supabase'])assert(!fs.existsSync('public/'+path));
