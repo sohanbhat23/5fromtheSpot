@@ -42,6 +42,33 @@ assert(Object.values(c.positions).every(p=>!p.positions.some(code=>['DEF','MID',
 assert(!fs.readFileSync('web/app.js','utf8').includes('personal metrics unavailable'));
 assert(!fs.readFileSync('web/app.js','utf8').includes('No comparable individual conversion or placement record'));
 console.log('PASS: all roster positions, multi-position labels, and placeholder removal');
+// Search spans all eligible clubs and tolerates names as supporters type them.
+{
+ const search=vm.createContext({});
+ vm.runInContext(app.slice(app.indexOf('function searchNameKey('),app.indexOf('function options('))+';this.find=searchPlayers;this.rank=playerSearchRank;',search);
+ const players=[{name:'Virgil van Dijk',club:'Liverpool'},{name:'Bruno Fernandes',club:'Manchester United'},{name:'Martin Ødegaard',club:'Arsenal'},{name:'Dominik Szoboszlai',club:'Liverpool'},{name:'Bryan Mbeumo',club:'Manchester United'},{name:'Antoine Semenyo',club:'Manchester City'},{name:'João Gomes',club:'Wolves'}];
+ for(const [q,name] of [['van dijk','Virgil van Dijk'],['van dyck','Virgil van Dijk'],['dijk virgil','Virgil van Dijk'],['b. fernandes','Bruno Fernandes'],['bruno','Bruno Fernandes'],['odegaard','Martin Ødegaard'],['szobozlai','Dominik Szoboszlai'],['mbeumo','Bryan Mbeumo'],['joao gomes','João Gomes']])assert.equal(search.find(players,q)[0]?.name,name,q);
+ assert.equal(search.find(players,'zzkqqz').length,0);
+ assert.equal(search.find(players,'').length,players.length);
+ const roster=Object.entries(c.s).flatMap(([club,ps])=>ps.map(p=>({...p,club})));
+ for(const p of roster)assert.equal(search.find(roster,p.name)[0]?.name,p.name,p.name);
+ const nodes=Object.fromEntries(['club','roleFilter','matchFilter','searchPlayer'].map(id=>[id,{value:'Liverpool'}]));nodes.searchPlayer.value='Bruno';
+ let keep;
+ vm.runInNewContext(app.slice(app.indexOf('function handlePlayerSearch('),app.indexOf('function initials('))+';handlePlayerSearch()',{$:id=>nodes[id],options:value=>keep=value});
+ assert.deepEqual([nodes.club.value,nodes.roleFilter.value,nodes.matchFilter.value,keep],['all','all','all',false]);
+ const auth=fs.readFileSync('web/auth.html','utf8'),authCSS=fs.readFileSync('web/auth.css','utf8'),css=fs.readFileSync('web/style.css','utf8');
+ assert(auth.includes('family=Pixelify+Sans')&&auth.includes('family=Space+Grotesk'));assert(!/system-ui|Arial|Courier New|ui-monospace/.test(authCSS+css));
+ assert(!app.includes("textContent='Starting rate: '"));
+ const layout=fs.readFileSync('web/index.html','utf8');
+ for(const id of ['labOverview','labViewSwitch','labResultsTab','opponentModelDetails','labModelDetails'])assert(layout.includes('id="'+id+'"'));
+ const panels=Object.fromEntries(['labOverview','labResult','labViewSwitch','labOverviewTab','labResultsTab'].map(id=>[id,{hidden:false,setAttribute(k,v){this[k]=v}}]));
+ const panelCtx=vm.createContext({$:id=>panels[id],done:false});
+ vm.runInContext(app.slice(app.indexOf("let labMode='overview'"),app.indexOf("$('labOverviewTab').addEventListener"))+';this.switchView=setLabMode;',panelCtx);
+ panelCtx.switchView('results');assert(panels.labResult.hidden&&!panels.labOverview.hidden&&panels.labViewSwitch.hidden);
+ panelCtx.done=true;panelCtx.switchView('results');assert(!panels.labResult.hidden&&panels.labOverview.hidden&&!panels.labViewSwitch.hidden);panelCtx.switchView('overview');assert(panels.labResult.hidden&&!panels.labOverview.hidden);
+ console.log('PASS: cross-club player search, accented names, initials, typos, exact roster names, two-family fonts and compact Shot Lab views.');
+}
+
 vm.runInContext(fs.readFileSync('web/free-kick-data.js','utf8')+'\nthis.fk=FREE_KICK_DATA;',c);
 vm.runInContext(fs.readFileSync('web/penalty-directions.js','utf8')+'\nthis.pen=PENALTY_DIRECTIONS;',c);
 vm.runInContext(fs.readFileSync('web/stadiums.js','utf8')+'\nthis.venues=STADIUMS;this.photos=STADIUM_PHOTOS;',c);
