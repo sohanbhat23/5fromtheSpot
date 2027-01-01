@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const ROOT=process.cwd(),BASE='https://test.game.invalid';
+const ids=['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'];
+const email=i=>'fixture'+i+'@example.invalid';
+const profile=name=>({version:1,profile:{version:1,values:{displayName:name,age:'22'},foot:'right'},roadmap:{matches:[],trials:[],videos:[]}});
+const records=new Map(ids.map((id,i)=>[id,{payload:JSON.stringify(profile('Fixture '+i)),updated_at:'2027-01-01T00:00:00Z'}]));
+const study=new Map(ids.map((id,i)=>[id,{status:'complete',forecast:.2,goals:i}]));
+let authCalls={otp:0,verify:0},dbCalls=[];
+const mockFetch=async(input,opts={})=>{
+ let u=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);
+ assert.equal(u.hostname,'synthetic.supabase.invalid','NO NETWORK OR REAL DATA');
+ const h=new Headers(opts.headers), method=opts.method||'GET';
+ if(u.pathname==='/auth/v1/user'){
+  const i=['Bearer synthetic-a','Bearer synthetic-b'].indexOf(h.get('Authorization'));
+  return i<0?Response.json({error:'invalid'},{status:401}):Response.json({id:ids[i],email:email(i),email_confirmed_at:'2026-01-01'});
+ }
+ if(u.pathname==='/auth/v1/otp'){authCalls.otp++;return Response.json({});}
+ if(u.pathname==='/auth/v1/verify'){authCalls.verify++;return Response.json({error:'invalid'},{status:400});}
+ if(u.pathname.startsWith('/rest/v1/')){
+  assert.equal(h.get('Authorization'),'Bearer fixture-service');
+  const tab=u.pathname.split('/').at(-1),col=tab==='account_progress'?'user_id':'owner_id',store=tab==='account_progress'?records:study;
+  const id=u.searchParams.get(col)?.slice(3);
+  const body=opts.body?JSON.parse(opts.body):null, target=method==='POST'?body[col]:id;
+  dbCalls.push({tab,method,target});
+  assert(ids.includes(target),'No unrestricted query or mutation should reach the storage adapter');
+  if(method==='GET')return Response.json(store.has(target)?[store.get(target)]:[]);
+  if(method==='DELETE'){store.delete(target);return Response.json([]);}
+  if(method==='POST'){store.set(target,tab==='account_progress'?{payload:body.payload,updated_at:body.updated_at}:body);return Response.json([{}]);}
+  if(method==='PATCH'){store.set(target,{...store.get(target),...body});return Response.json([{}]);}
+ }
+ throw Error('Unrecognized fake request '+u.pathname);
+};
+Object.assign(process.env,{SUPABASE_URL:'https://synthetic.supabase.invalid',SUPABASE_SERVICE_ROLE_KEY:'fixture-service',SUPABASE_ANON_KEY:'fixture-anon',ENABLE_EMAIL_AUTH:'true',VERCEL:'1'});
+globalThis.fetch=mockFetch;
+const {default:api}=await import(pathToFileURL(resolve(ROOT,'api/index.mjs')).href);
+const call=(path,{account,headers={},method='GET',body}={})=>api.fetch(new Request(BASE+path,{method,headers:{...(account===undefined?{}:{cookie:'__Host-five_access=synthetic-'+account}),origin:BASE,'content-type':'application/json',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}));
+const forged={'oai-authenticated-user-id':ids[1],'oai-authenticated-user-email':email(1)};
+assert.deepEqual(await (await call('/api/account?user_id='+ids[1],{headers:forged})).json(),{signedIn:false});
+assert.equal(dbCalls.length,0);
+for(const query of ['user_id','id','owner_id','accountKey']){
+ let r=await call('/api/account?'+query+'='+ids[1],{account:'a',headers:forged});
+ assert.equal(r.status,200);assert.equal((await r.json()).saved.profile.values.displayName,'Fixture 0');
+}
+assert.equal((await (await call('/api/account?user_id='+ids[0],{account:'b'})).json()).saved.profile.values.displayName,'Fixture 1');
+let r=await call('/api/account?user_id='+ids[1],{account:'a',method:'PUT',body:{...profile('Fixture changed'),user_id:ids[1],owner_id:ids[1]},headers:forged});
+assert.equal(r.status,200);assert.equal(JSON.parse(records.get(ids[0]).payload).profile.values.displayName,'Fixture changed');
+assert.equal(JSON.parse(records.get(ids[1]).payload).profile.values.displayName,'Fixture 1');
+assert.equal((await call('/api/account?user_id='+ids[1],{account:'a',method:'DELETE',headers:{origin:'https://attacker.invalid'}})).status,403);
+assert.equal((await call('/api/account?user_id='+ids[1],{method:'DELETE',headers:forged})).status,401);
+assert.equal((await call('/api/account?user_id='+ids[1],{account:'a',method:'DELETE',headers:forged})).status,200);
+assert(!records.has(ids[0])&&records.has(ids[1]));
+assert.equal((await (await call('/api/research?owner_id='+ids[1],{account:'a',headers:forged})).json()).record.goals,0);
+assert.equal((await call('/api/research?owner_id='+ids[1],{account:'a',method:'DELETE',headers:forged})).status,200);
+assert(!study.has(ids[0])&&study.has(ids[1]));
+assert.equal((await call('/api/admin',{account:'a'})).status,404);
+assert.equal((await call('/api/index?route=admin',{account:'a'})).status,404);
+assert.equal((await call('/api/account',{account:'invalid'})).status,200);
+console.log('PASS: identity header spoofing; four URL-ID overrides; signed-in A/B isolation; tampered PUT, DELETE and research ownership; cross-origin denial; admin API absence.');
+const canary='<svg/onload=xss=1>';
+const injected=await call('/api/account',{account:'a',method:'PUT',body:profile(canary)});
+assert.equal(injected.status,400);assert.equal((await call('/api/account',{account:'a',method:'PUT',body:profile('François 李')})).status,200);
+assert.equal((await call('/api/account',{account:'a',method:'PUT',body:profile('x'.repeat(100))})).status,400);
+assert.equal((await call('/api/auth/otp',{method:'POST',body:{email:'a'.repeat(5100)}})).status,413);
+assert.equal((await call('/api/auth/otp',{method:'POST',body:{email:['a@test.invalid']}})).status,400);
+assert.equal((await call('/api/auth/otp',{method:'POST',body:{email:'a@test.invalid'},headers:{origin:'https://other.invalid'}})).status,403);
+assert.equal((await call('/api/auth/otp',{method:'GET'})).status,405);
+assert.equal(authCalls.otp,0);
+console.log('PASS: bounded authentication JSON and invalid/cross-origin request rejection before contacting provider.');
+const src=fs.readFileSync('web/video-trials.js','utf8'),context=vm.createContext({Uint8Array,DataView,String});
+const cv=vm.runInContext(src.slice(0,src.indexOf('(()=>{'))+';({validVideoSignature,validVideoFile,validClipMetadata})',context);
+const file=(name,bytes,type='video/mp4',size)=>({name,type,size:size??bytes.length,slice:(a,b)=>new Blob([bytes.slice(a,b)])});
+const mp4=Uint8Array.from([0,0,0,16,102,116,121,112,105,115,111,109,0,0,0,0]);
+const webm=Uint8Array.from([0x1a,0x45,0xdf,0xa3,0,0,0,0,119,101,98,109,0,0,0,0]);
+assert(await cv.validVideoSignature(file('kick.mp4',mp4)));
+assert(await cv.validVideoSignature(file('kick.webm',webm,'video/webm')));
+assert(!await cv.validVideoSignature(file('fake.mp4',new TextEncoder().encode('<html>not a video</html>'))));
+assert(!await cv.validVideoSignature(file('wrong.webm',mp4,'video/webm')));
+assert(!await cv.validVideoSignature(file('too-big.mp4',mp4,'video/mp4',104857601)));
+assert(!await cv.validVideoSignature(file('broken.mp4',mp4.slice(0,8))));
+assert(!cv.validClipMetadata(31,1920,1080));assert(!cv.validClipMetadata(2,4096,4096));
+console.log('PASS: video signature and metadata limits; valid WebM/MP4 header and spoofed, oversized and malformed files.');
+const vercel=JSON.parse(fs.readFileSync('vercel.json'));assert.equal(vercel.buildCommand,'npm run verify');assert(vercel.headers[0].headers.some(h=>h.key==='Content-Security-Policy'&&h.value.includes("script-src 'self';")&&h.value.includes("object-src 'none'")));
+const scan=(dir)=>{for(const e of fs.readdirSync(dir,{withFileTypes:true})){const path=dir+'/'+e.name;if(e.isDirectory())scan(path);else if(/\.(js|html|css|svg)$/.test(e.name)){const content=fs.readFileSync(path,'utf8');assert(!/sb_secret_[A-Za-z0-9_-]{15,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|postgres(?:ql)?:\/\/[^\s"']+:[^\s"']+@|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{15,}/.test(content),'Private credential pattern in '+path)}}};
+scan('public');for(const path of ['.env','.env.local','.git','server','supabase'])assert(!fs.existsSync('public/'+path));
+console.log('PASS: production build credential/file scan, CSP and deployment test gate.');
+console.log('No real users, providers or mail systems contacted by these fixture tests.');

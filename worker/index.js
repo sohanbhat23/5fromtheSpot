@@ -39,6 +39,7 @@ async function getStats(env){
 }
 // Dispatch supplies the verified identity; public anonymous players cannot read or write accounts.
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+function validName(v){if(typeof v!=='string'||v.length>22||!/^([\p{L}\p{M}\p{N} .’'_\-]*)$/u.test(v))return false;let t=v.normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLowerCase();let normal=t.replace(/[013457@$]/g,x=>({'0':'o','1':'i','3':'e','4':'a','5':'s','7':'t','@':'a','$':'s'}[x]||x));let compact=normal.replace(/[^a-z]/g,'');return !/(fuck|shit|bitch|cunt|nigg|fagg|kike|chink|retard|whore|slut|nazi|hitler|piss|dickhead|motherfucker)/.test(compact)&&!/(?:^|[^a-z])(asshole|dick|cock|twat)(?:$|[^a-z])/.test(normal)}
 const boundedText=(x,max=120)=>typeof x==='string'&&x.length>0&&x.length<=max;
 const probability=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1;
 const integer=(x,min,max)=>Number.isInteger(x)&&x>=min&&x<=max;
@@ -52,7 +53,9 @@ function validShot(s,i){return isObject(s)&&s.kick===i+1&&outcomes.includes(s.k)
 function normalizeProgress(p){
  if(!isObject(p)||p.version!==1||!isObject(p.profile)||p.profile.version!==1||!isObject(p.profile.values)||!isObject(p.roadmap))return null;
  const v=p.profile.values,r=p.roadmap;
- if(!boundedText(v.displayName,35)||!v.displayName.trim()||!['left','right','both'].includes(p.profile.foot)||!Object.values(v).every(x=>typeof x==='boolean'||typeof x==='string'&&x.length<=150)||Object.keys(v).length>45)return null;
+ const fields=new Set(['displayName','age','height','weight','level','practice','strength','technique','bio','calibrate','goals','attempts','avatarGender','hairStyle','hairColor','skinColor','jerseyType','jerseyPattern','jerseyColor','jerseyNumber','bootColor','faceShape','facialHair','favoriteClub']);
+ if(!validName(v.displayName)||!v.displayName.trim()||!['left','right','both'].includes(p.profile.foot)||!Object.entries(v).every(([k,x])=>fields.has(k)&&(['bio','calibrate'].includes(k)?typeof x==='boolean':typeof x==='string'&&x.length<=150)))return null;
+ if(v.favoriteClub!=null&&(!/^[\p{L}\p{M}\p{N} .’'&-]{0,80}$/u.test(v.favoriteClub)))return null;
  const ranges={age:[10,75],height:[110,230],weight:[20,180],level:[0,7],practice:[0,3],strength:[1,10],technique:[1,10],goals:[0,1000],attempts:[1,1000],jerseyNumber:[0,99]};
  for(const [k,[min,max]] of Object.entries(ranges))if(v[k]!=null&&(!String(v[k]).trim()||!integer(Number(v[k]),min,max)))return null;
  if(v.calibrate===true&&(!integer(Number(v.goals),0,1000)||!integer(Number(v.attempts),1,1000)||Number(v.goals)>Number(v.attempts)))return null;
@@ -80,7 +83,7 @@ async function account(request,env){
   if(!['PUT','DELETE'].includes(request.method))return send({error:'Method not allowed'},405);
   if(request.headers.get('origin')!==new URL(request.url).origin)return send({error:'Invalid origin'},403);
   if(request.method==='DELETE'){await env.DB.prepare('DELETE FROM account_progress WHERE user_id = ?').bind(id).run();return send({deleted:true})}
-  if(!request.headers.get('content-type')?.startsWith('application/json'))return send({error:'Invalid format'},415);
+  if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')return send({error:'Invalid format'},415);
   const body=await request.text();if(body.length>850000)return send({error:'Progress record is too large'},413);
   let input;try{input=JSON.parse(body)}catch{return send({error:'Malformed JSON'},400)}const data=normalizeProgress(input);if(!data)return send({error:'Invalid progress record'},400);if(!integer(Number(data.profile.values.age),13,75))return send({error:'Account progress is available for ages 13 and older.'},403);
   const now=new Date().toISOString(),expected=request.headers.get('x-progress-version');
@@ -110,7 +113,7 @@ async function research(request,env){
   if(!['POST','DELETE'].includes(request.method))return json({error:'Method not allowed'},405);
   if(request.headers.get('origin')!==new URL(request.url).origin)return json({error:'Invalid origin'},403);
   if(request.method==='DELETE'){await db.prepare('DELETE FROM research_trials WHERE owner_id=?').bind(id).run();return json({deleted:true})}
-  if(!request.headers.get('content-type')?.startsWith('application/json'))return json({error:'Invalid format'},415);
+  if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')return json({error:'Invalid format'},415);
   const body=await request.text();if(body.length>2000)return json({error:'Record too large'},413);let data;try{data=JSON.parse(body)}catch{return json({error:'Malformed JSON'},400)}
   if(!isObject(data))return json({error:'Invalid record'},400);
   if(data.action==='start'){

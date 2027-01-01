@@ -5,6 +5,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node scripts/test.mjs",
-    "dev": "node scripts/dev.mjs"
+    "dev": "node scripts/dev.mjs",
+    "test:security": "node scripts/security-test.mjs",
+    "verify": "npm run build && npm test && npm run test:security"
   }
 }

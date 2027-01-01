@@ -55,7 +55,7 @@ for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024]]){
  if(width===320){assert(await page.locator('#videoFile').isDisabled());await page.locator('nav button[data-view=progress]').click();assert(await page.locator('#accountSignIn').isHidden());}
  if(width===390){
   await page.locator('#videoFile').setInputFiles(path.join(temp,'bad.mp4'));
-  await page.waitForFunction(()=>document.getElementById('videoStatus').textContent.match(/could not read|readable video/),{},{timeout:10000});
+  await page.waitForFunction(()=>document.getElementById('videoStatus').textContent.match(/could not read|readable video|not a supported video/),{},{timeout:10000});
   await page.locator('#videoFile').setInputFiles(path.join(temp,'kick.webm'));await page.locator('#videoEditor').waitFor({state:'visible',timeout:10000});
   await page.locator('#markStart').click();let box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*40/320,y:box.height*130/180}});
   await page.locator('#videoScrub').evaluate(el=>{el.value='.9';el.dispatchEvent(new Event('input',{bubbles:true}))});

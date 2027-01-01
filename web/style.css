@@ -315,6 +315,16 @@ body:not(.on-start) .navitem{min-height:44px}
  body[data-view=play] header .header-end{display:none}
 }
 
+/* Creator links retain the existing visual identity. */
+.header-logo-link,.intro-mark{display:block;text-decoration:none}
+.header-logo-link{flex:none}
+.on-start .header-logo-link{display:none}
+.creator-credit{text-decoration:none}
+.creator-credit:hover,.brand:hover{color:#14d8dc}
+.header-logo-link:focus-visible,.intro-mark:focus-visible,.creator-credit:focus-visible,.brand:focus-visible{outline:2px solid #14d8dc;outline-offset:4px}
+.method-creator{margin:12px 0;color:var(--muted);font-size:14px}
+.method-creator a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+
 /* Very short phones: free the space for the actual kick button without shrinking touch targets. */
 @media(max-width:760px) and (max-height:680px){
  body[data-view=play]:not(.on-start) header nav{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(80px,1fr);overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;min-width:0}

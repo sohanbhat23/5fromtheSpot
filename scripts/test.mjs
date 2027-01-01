@@ -146,6 +146,17 @@ vm.runInContext(fs.readFileSync('web/legends.js','utf8')+'\nthis.legends=LEGENDS
 // Test the complete logo timeline, including reduced motion and exact final artwork.
 assert(page.includes('class="header-mark" src="mark.webp"'));
 assert(page.includes('id="introExact" href="mark.webp"'));
+const authorX='https://x.com/sohanbhat2324', authorLinkedIn='https://www.linkedin.com/in/sohan-bhattacharyya/';
+for(const cls of ['brand','creator-credit','header-logo-link','intro-mark']){
+ const link=page.match(new RegExp('<a class="'+cls+'"[^>]*>'))?.[0];
+ assert(link?.includes('href="'+authorX+'"')&&link.includes('target="_blank"')&&link.includes('rel="noopener noreferrer"'));
+ assert(!link.includes('data-view='));
+}
+assert(page.indexOf(authorX,page.indexOf('class="method-creator"'))<page.indexOf(authorLinkedIn,page.indexOf('class="method-creator"')));
+assert(fs.readFileSync('web/auth.html','utf8').includes('href="'+authorX+'"'));
+const readme=fs.readFileSync('README.md','utf8');
+assert(readme.includes('## How to play')&&readme.includes('## Thanks for playing!')&&readme.includes(authorX)&&readme.includes(authorLinkedIn));
+
 const markResponse=await worker.fetch(req('/mark.webp'));
 assert.equal(markResponse.headers.get('content-type'),'image/webp');
 assert.deepEqual(Buffer.from(await markResponse.arrayBuffer()),fs.readFileSync('web/mark.webp'));

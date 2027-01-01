@@ -3,6 +3,13 @@ on:
   workflow_dispatch:
   push:
     branches: [research/vision-validation]
+  pull_request:
+    branches: [main]
+    paths:
+      - "research/**"
+      - "scripts/mobile-video-test.cjs"
+      - "web/**"
+      - ".github/workflows/research-validation.yml"
 jobs:
   research:
     runs-on: ubuntu-latest
@@ -19,7 +26,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: python -m pip install numpy
       - run: python research/vision/test_pipeline.py
-      - run: npm test && node scripts/port-test.mjs && npm run build
+      - run: npm run verify && node scripts/port-test.mjs
       - run: npm install --no-save playwright@1.58.2
       - run: npx playwright install --with-deps chromium
       - run: node scripts/mobile-video-test.cjs
