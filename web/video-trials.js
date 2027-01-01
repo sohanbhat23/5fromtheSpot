@@ -32,15 +32,23 @@ function pixelAt(frame,x,y){
  return [frame.data[k],frame.data[k+1],frame.data[k+2]];
 }
 function rgbDistance(a,b){return (Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])+Math.abs(a[2]-b[2]))/3}
+function chromaticDistance(a,b){
+ const sa=Math.max(24,a[0]+a[1]+a[2]),sb=Math.max(24,b[0]+b[1]+b[2]);
+ return (Math.abs(a[0]/sa-b[0]/sb)+Math.abs(a[1]/sa-b[1]/sb)+Math.abs(a[2]/sa-b[2]/sb))*85;
+}
 // Sample the actual circular boundary, not just a patch of light clothing.
 const RADIAL=Array.from({length:12},(_,i)=>[Math.cos(i*Math.PI/6),Math.sin(i*Math.PI/6)]);
 function ballAppearance(frame,x,y,r){
- const centre=pixelAt(frame,x,y),inner=[centre],outside=[],edge=[];
+ const centre=pixelAt(frame,x,y),inner=[centre],outside=[],edge=[],rim=[];
  for(const [dx,dy] of RADIAL){
   const inside=pixelAt(frame,x+dx*r*.65,y+dy*r*.65);
   const near=pixelAt(frame,x+dx*r*.88,y+dy*r*.88);
+  const outer=pixelAt(frame,x+dx*r*1.12,y+dy*r*1.12);
   const far=pixelAt(frame,x+dx*r*1.27,y+dy*r*1.27);
   inner.push(inside);outside.push(far);edge.push(rgbDistance(near,far));
+  // A true outline has a concentrated radial edge, unlike shading or seams.
+  const sharp=rgbDistance(near,outer),background=rgbDistance(outer,far),insideChange=rgbDistance(inside,near);
+  rim.push(Math.max(0,sharp-.38*(background+insideChange)));
  }
  const color=[0,0,0];for(const v of inner)for(let k=0;k<3;k++)color[k]+=v[k]/inner.length;
  const differences=outside.map((v,i)=>rgbDistance(v,inner[i+1])),contrast=differences.reduce((a,b)=>a+b,0)/12;
@@ -48,7 +56,17 @@ function ballAppearance(frame,x,y,r){
  const edgeSupport=edge.filter(v=>v>Math.max(8,contrast*.30)).length/12;
  const boundary=edge.reduce((a,b)=>a+b,0)/12;
  const texture=inner.reduce((a,v)=>a+rgbDistance(v,color),0)/inner.length;
- return {color,contrast,coverage,texture,radius:r,edgeSupport,boundary};
+ const rimStrength=rim.reduce((a,b)=>a+b,0)/12,rimCoverage=rim.filter(x=>x>=9).length/12;
+ return {color,contrast,coverage,texture,radius:r,edgeSupport,boundary,rimStrength,rimCoverage};
+}
+const OUTLINE=Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]);
+function outlineQuality(frame,x,y,r){
+ const delta=Math.max(1.2,r*.085);let total=0,covered=0;
+ for(const [dx,dy] of OUTLINE){
+  const near=pixelAt(frame,x+dx*(r-delta),y+dy*(r-delta)),far=pixelAt(frame,x+dx*(r+delta),y+dy*(r+delta));
+  const strength=rgbDistance(near,far);total+=Math.min(70,strength);covered+=strength>=14?1:0;
+ }
+ return total/16+covered*1.25;
 }
 function ballTemplate(frame,point){
  let best=null;
@@ -76,12 +94,14 @@ function trackGuidedBall(frame,previous,guide,predicted,refs,expectedMove=6){
  const searchRadius=trackClamp(large?Math.max(48,radius*2.8,expectedMove*1.4):54+Math.hypot(guide.x-predicted.x,guide.y-predicted.y)*.65,48,136);
  const step=radius<=4?2:radius<=12?3:Math.max(4,Math.round(radius/5)),shortlist=[],seen=new Set();
  const predictedWeight=large?.20:.065,guideWeight=large?.19:.105;
+ const appearanceDistance=(v,ref)=>large?chromaticDistance(v,ref.color)*2.2+rgbDistance(v,ref.color)*.14:rgbDistance(v,ref.color);
+ const appearanceError=v=>Math.min(appearanceDistance(v,refs[0]),appearanceDistance(v,refs[1]));
  function quick(x,y){
   if(x<1||y<1||x>=w-1||y>=h-1)return;
   const key=y*w+x;if(seen.has(key))return;seen.add(key);
-  const v=pixelAt(frame,x,y),colorError=Math.min(rgbDistance(v,refs[0].color),rgbDistance(v,refs[1].color)),
+  const v=pixelAt(frame,x,y),colorError=appearanceError(v),
    motion=previous?rgbDistance(v,pixelAt(previous,x,y)):20;
-  const score=colorError*.75+Math.hypot(x-guide.x,y-guide.y)*guideWeight+Math.hypot(x-predicted.x,y-predicted.y)*predictedWeight+Math.max(0,23-motion)*1.15;
+  const score=(large?colorError*.62:colorError*.75)+Math.hypot(x-guide.x,y-guide.y)*guideWeight+Math.hypot(x-predicted.x,y-predicted.y)*predictedWeight+Math.max(0,23-motion)*(large?.45:1.15);
   if(shortlist.length>=30&&shortlist[shortlist.length-1].score<=score)return;
   const candidate={x,y,score},spacing=Math.max(3,radius*.40)**2;
   const duplicate=shortlist.findIndex(q=>(q.x-x)**2+(q.y-y)**2<spacing);
@@ -97,15 +117,19 @@ function trackGuidedBall(frame,previous,guide,predicted,refs,expectedMove=6){
  for(const p of shortlist)for(let dy=-step;dy<=step;dy+=large?2:1)for(let dx=-step;dx<=step;dx+=large?2:1){
   const x=p.x+dx,y=p.y+dy,key=y*w+x;if(x<1||x>=w-1||y<1||y>=h-1||tested.has(key))continue;tested.add(key);
   const motion=previous?rgbDistance(pixelAt(frame,x,y),pixelAt(previous,x,y)):25;
-  if(previous&&expectedMove>4&&motion<7)continue;
+  if(previous&&expectedMove>4&&motion<7&&!large)continue;
   for(const scale of (large?[.70,.85,1,1.18,1.38]:[.75,1,1.33])){
    const size=trackClamp(radius*scale,1.5,64),v=ballAppearance(frame,x,y,size);
-   const colorError=Math.min(rgbDistance(v.color,refs[0].color),rgbDistance(v.color,refs[1].color));
+   const colorError=appearanceError(v.color);
    const contrastMin=Math.max(8,Math.min(refs[0].contrast,refs[1].contrast)*.28);
-   if(v.contrast<contrastMin||v.coverage<.48||colorError>65||v.edgeSupport<(large?.58:.40))continue;
+   if(v.contrast<contrastMin||v.coverage<.48||colorError>(large?38:65)||v.edgeSupport<(large?.58:.40))continue;
    const contrastError=Math.min(Math.abs(v.contrast-refs[0].contrast),Math.abs(v.contrast-refs[1].contrast));
-   const score=colorError*.84+contrastError*.20+v.texture*.20+(1-v.coverage)*14+(1-v.edgeSupport)*(large?24:10)
-    +Math.hypot(x-guide.x,y-guide.y)*guideWeight+Math.hypot(x-predicted.x,y-predicted.y)*(large?.22:.075)
+   const score=large?
+    colorError*.85+contrastError*.08+v.texture*.04+(1-v.coverage)*10+(1-v.edgeSupport)*18+(1-v.rimCoverage)*27
+    -v.rimStrength*.45-v.boundary*.12-outlineQuality(frame,x,y,size)*.48+Math.hypot(x-guide.x,y-guide.y)*.12+Math.hypot(x-predicted.x,y-predicted.y)*.13
+    +Math.max(0,15-motion)*.18+Math.abs(size-radius)*.35+24:
+    colorError*.84+contrastError*.20+v.texture*.20+(1-v.coverage)*14+(1-v.edgeSupport)*10
+    +Math.hypot(x-guide.x,y-guide.y)*guideWeight+Math.hypot(x-predicted.x,y-predicted.y)*.075
     +Math.max(0,23-motion)*.68+Math.abs(size-radius)*.65;
    refined.push({x,y,radius:size,score,colorError,motion});
   }

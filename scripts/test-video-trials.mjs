@@ -77,6 +77,36 @@ for(const scenario of cases){
  }
  assert(accepted>=(n-1)*.85,'Receding ball lost too many times');console.log('PASS: backward tracking with moving leg distractor, '+accepted+'/'+(n-1)+' detected; max '+max.toFixed(2)+' px.');
 }
+// High-contrast ball seam and moving shade change the ball's luminance but
+// not its circular outline or normalized color. The larger ball must stay
+// centered as it shrinks against a textured background.
+{
+ const w=400,h=640,n=12,r0=44,r1=12,points=Array.from({length:n+1},(_,i)=>{
+  const u=i/n,f=u/(r1/r0+(1-r1/r0)*u);
+  return {x:Math.round(108+135*f),y:Math.round(470-305*f),t:i/30,r:r0*(1-f)+r1*f};
+ });
+ const frames=points.map((p,i)=>{
+  const f=frame(w,h,p,{radius:p.r,hidden:true,phase:i,decoys:false});
+  for(let y=Math.max(0,p.y-Math.ceil(p.r));y<=Math.min(h-1,p.y+p.r);y++)for(let x=Math.max(0,p.x-Math.ceil(p.r));x<=Math.min(w-1,p.x+p.r);x++){
+   const dx=(x-p.x)/p.r,dy=(y-p.y)/p.r;if(dx*dx+dy*dy>1)continue;
+   const shade=(dx<.20*Math.cos(i)? .48:1)*(1-i*.025),seam=Math.abs(dx+.38*Math.sin(i+dy*2))<.045||Math.abs(dy-.33*dx)<.035;
+   const k=(y*w+x)*4;if(seam){f.data[k]=35;f.data[k+1]=28;f.data[k+2]=25}else{f.data[k]=235*shade;f.data[k+1]=173*shade;f.data[k+2]=141*shade;}
+  }
+  return f;
+ });
+ const a={...points[0],template:cv.ballTemplate(frames[0],points[0])},b={...points[n],template:cv.ballTemplate(frames[n],points[n])};
+ assert(cv.shouldTraceBackward(a,b));let last={...b,t:-b.t},older=null,oldGuide=b,accepted=0,max=0;
+ for(let i=n-1;i>0;i--){
+  const p=points[i],g=cv.shotGuide(b,a,p.t),pred=cv.tracePrediction(g,last,older,-p.t);
+  const hit=cv.trackGuidedBall(frames[i],frames[i+1],g,pred,[b.template,a.template],Math.hypot(g.x-oldGuide.x,g.y-oldGuide.y));oldGuide=g;
+  if(hit&&hit.confidence>=.12){const error=Math.hypot(hit.x-p.x,hit.y-p.y);assert(error<Math.max(5,p.r*.55),'Ball outline drifted: '+error);max=Math.max(max,error);accepted++;older=last;last={...hit,t:-p.t}}
+ }
+ // A newly exposed white round distractor is not the shadowed colored ball.
+ const i=5,p=points[i],lastPoint=points[i+1],priorPoint=points[i+2],g=cv.shotGuide(b,a,p.t),pred=cv.tracePrediction(g,{...lastPoint,t:-lastPoint.t},{...priorPoint,t:-priorPoint.t},-p.t);
+ const hidden=frame(w,h,p,{radius:p.r,hidden:true,phase:i,decoys:true}),miss=cv.trackGuidedBall(hidden,frames[i+1],g,pred,[b.template,a.template],Math.hypot(g.x-lastPoint.x,g.y-lastPoint.y));
+ assert(!miss||miss.confidence<.12,'Hidden large ball should not return confident detection');
+ assert(accepted>=(n-1)*.85);console.log('PASS: shaded ball and round distractor rejection, '+accepted+'/'+(n-1)+' centered detections; max '+max.toFixed(2)+' px.');
+}
 assert.equal(cv.traceTimes({t:0},{t:5}).length,149);
 assert(cv.traceTimes({t:0},{t:.8}).length>15);
 console.log('PASS: '+tracked+'/'+visible+' visible samples, '+lost+' hidden samples rejected, max '+maxError.toFixed(2)+'px in controlled scenes.');
