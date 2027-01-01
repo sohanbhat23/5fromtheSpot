@@ -31,6 +31,12 @@ for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024]]){
   return r.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
  });await page.goto(base,{waitUntil:'domcontentloaded'});await page.locator('#startGame').click({timeout:15000});
  await page.locator('#age').fill(width===320?'10':'22');await page.locator('#height').fill(width===320?'135':'178');await page.locator('#weight').fill(width===320?'30':'75');
+ if(width===390){
+  await page.locator('#measurementUnits').selectOption('imperial');assert.equal(await page.locator('#heightImperial').inputValue(),'70.1');assert.equal(await page.locator('#weightImperial').inputValue(),'165.3');
+  await page.locator('#measurementUnits').selectOption('metric');assert.equal(await page.locator('#height').inputValue(),'178');assert.equal(await page.locator('#weight').inputValue(),'75');
+  await page.locator('#measurementUnits').selectOption('imperial');
+ }
+
  for(let i=0;i<3;i++)await page.locator('#customNext').click();
  await page.locator('#hairChoices button').last().click();await page.locator('#skinColor').scrollIntoViewIfNeeded();
  const head=await page.locator('#avatarPreview').boundingBox();
@@ -55,7 +61,7 @@ for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024]]){
  if(width===320){assert(await page.locator('#videoFile').isDisabled());await page.locator('nav button[data-view=progress]').click();assert(await page.locator('#accountSignIn').isHidden());}
  if(width===390){
   await page.locator('#videoFile').setInputFiles(path.join(temp,'bad.mp4'));
-  await page.waitForFunction(()=>document.getElementById('videoStatus').textContent.match(/could not read|readable video|not a supported video/),{},{timeout:10000});
+  await page.waitForFunction(()=>document.getElementById('videoStatus').textContent.match(/Could not read|could not read|readable video|Unsupported video|not a supported video/),{},{timeout:10000});
   await page.locator('#videoFile').setInputFiles(path.join(temp,'kick.webm'));await page.locator('#videoEditor').waitFor({state:'visible',timeout:10000});
   await page.locator('#markStart').click();let box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*40/320,y:box.height*130/180}});
   await page.locator('#videoScrub').evaluate(el=>{el.value='.9';el.dispatchEvent(new Event('input',{bubbles:true}))});

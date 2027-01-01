@@ -118,7 +118,7 @@ assert.equal(sz.x.recent.total,5);assert.equal(wi.x.recent.total,0);assert.equal
 assert(sz.base>wi.base&&sz.shot>wi.shot&&st.shot>wi.shot&&br.shot>wi.shot);
 assert(sz.x.observedN>=25&&sz.x.observedG>=4&&sz.x.observedG<5);
 assert.equal(sz.x.observedRate,(sz.x.observedG+30*c.fk.ref)/(sz.x.observedN+30));
-assert(fs.readFileSync('web/boot.js','utf8').includes("'recent-free-kicks'")&&page.includes('Why recent specialist evidence matters'));
+assert(fs.readFileSync('web/boot.js','utf8').includes("'recent-free-kicks'")&&page.includes('The Szoboszlai problem'));
 console.log('PASS: '+ranked.length+' eligible opponents; shared duel/league model, recent goal snapshots, bounded transfers and specialist comparison. Default shot: Szoboszlai '+(100*sz.shot).toFixed(1)+'%, Wirtz '+(100*wi.shot).toFixed(1)+'%, Stach '+(100*st.shot).toFixed(1)+'%, Fernandes '+(100*br.shot).toFixed(1)+'%.');
 
 // The profile no longer asks for a radar-measured speed. The shot physics
@@ -153,6 +153,31 @@ for(const cls of ['brand','creator-credit','header-logo-link','intro-mark']){
  assert(!link.includes('data-view='));
 }
 assert(page.indexOf(authorX,page.indexOf('class="method-creator"'))<page.indexOf(authorLinkedIn,page.indexOf('class="method-creator"')));
+const methodology=page.slice(page.indexOf('<section id="method"'),page.indexOf('</main>'));
+assert(methodology.includes('https://github.com/sohanbhat23/5fromtheSpot'));
+assert(page.includes('id="measurementUnits"')&&page.includes('id="heightImperial"')&&page.includes('id="weightImperial"'));
+{
+ const validChoice=vm.runInNewContext(app.slice(app.indexOf('function validOpponentChoice('),app.indexOf('function renderFeedStatus('))+';validOpponentChoice');
+ assert(!validChoice(undefined,'p1'));assert(!validChoice({value:'',disabled:true},'p1'));assert(!validChoice({value:'p2',disabled:false},'p1'));assert(validChoice({value:'p1',disabled:false},'p1'));
+ console.log('PASS: empty, disabled or stale opponent choices cannot start a duel.');
+}
+
+{
+ const convert=vm.runInNewContext(app.slice(app.indexOf('function measurementValue('),app.indexOf('function formatMeasurement('))+';measurementValue');
+ assert.equal(convert(178,'height',true),70.1);
+ assert.equal(convert(75,'weight',true),165.3);
+ for(const [kind,min,max] of [['height',110,230],['weight',20,180]])for(let i=min;i<=max;i++)assert.equal(convert(convert(i,kind,true),kind,false),i);
+ console.log('PASS: 282 metric height/weight values round-trip through imperial display without changing the stored measurement.');
+}
+
+assert(methodology.includes('Can you beat a Premier League footballer at free kicks?'));
+assert(methodology.includes('Where this all started')&&methodology.includes('Thanks for playing, and please let me know if you somehow manage to beat Beckham.'));
+assert(methodology.includes('Szoboszlai had scored five direct Premier League free-kick goals'));
+assert.equal((methodology.match(/class="math-table method-data-table"/g)||[]).length,6);
+assert(methodology.includes('Launch speed = (striking capacity index / 100) × (12 + 18 × power)'));
+for(const id of ['generalValidation','fkValidation','internationalValidation','fkCoefficients','sensitivityTable','calcHeadline','calcFactors','calcBase','calcRival','calcOdds','calcDistribution','calcLeague','matchLedger','vitalsReadout','sources'])assert.equal((methodology.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
+assert(methodology.includes('class="method-diagnostics"')&&methodology.includes('https://pubmed.ncbi.nlm.nih.gov/12630787/'));
+
 assert(fs.readFileSync('web/auth.html','utf8').includes('href="'+authorX+'"'));
 const readme=fs.readFileSync('README.md','utf8');
 assert(readme.includes('## How to play')&&readme.includes('## Thanks for playing!')&&readme.includes(authorX)&&readme.includes(authorLinkedIn));
@@ -350,7 +375,7 @@ console.log('PASS: malformed account payload, unauthorized save, zero-time video
  for(const jersey of colors)for(const boot of colors){const p=palette(jersey,boot);assert(contrast(p.jerseyInk,'#f3eff2')>=5.5);assert(contrast(p.bootInk,'#f3eff2')>=5.5);for(let i=0;i<=100;i++)assert(contrast(p.zone(i/100),'#422e4b')>=4.5,jersey+' '+i);}
  assert.notEqual(palette('#e23e42','#21192e').zone(.4),palette('#2d53b9','#21192e').zone(.4));
  assert(/\.club-crest\{[^}]*background:transparent/.test(fs.readFileSync('web/style.css','utf8')));
- assert(landing.includes('What happens when you bring your real football into the game?'));
+ assert(landing.includes('Taking the experiment onto an actual pitch'));
  console.log('PASS: gender-specific options and migration; 169 color pairs × 101 probabilities; transparent crest and updated methodology.');
 }
 // v28 regression: calibration restores exactly, and experimentation is non-destructive.
