@@ -298,11 +298,11 @@ function updateStage(next,custom=''){
   if(i===j)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');
  }
  const prompts={
-  kick:['Find the kick','Pause just after contact, when the ball is clear of your foot. Tap its center.'],
-  finish:['Find the finish','Tap the ball near the goal, target or last clear frame.'],
-  ready:['Ready to trace','Both points are marked. Trace the ball between them.'],
-  tracking:['Tracing your shot','Following the ball between your marks.'],
-  review:['Check the result','Review the path, choose the outcome and save.']
+  kick:['Find the kick','Pause as the ball leaves your foot. Tap its center.'],
+  finish:['Find the finish','Move to the goal or last clear frame. Tap the ball.'],
+  ready:['Ready to trace','Tap Trace shot to follow the ball.'],
+  tracking:['Tracing your shot','Tracking the ball…'],
+  review:['Check the result','Check the path, then save the result.']
  };
  $('clipStageTitle').textContent=prompts[next][0];vnote(custom||prompts[next][1]);
  $('kickTime').textContent='Kick: '+(start()?formatTime(start().t):'—');
@@ -324,7 +324,7 @@ function previewPaused(){
 function stopPreview(){if(!clip.paused)clip.pause();previewPaused()}
 function setClipVisibility(show){
  const wasOpen=!$('videoEditor').hidden;
- $('videoEditor').hidden=!show;$('videoInstructions').hidden=show;$('videoUpload').hidden=show;$('videoIntro').hidden=show;
+ $('videoEditor').hidden=!show;$('trialExtras').hidden=show;$('videoInstructions').hidden=show;$('videoUpload').hidden=show;$('videoIntro').hidden=show;
  if(!show&&wasOpen&&!$('studyPage').hidden&&typeof renderFilmScenes==='function')renderFilmScenes();
 }
 function clearMarkers(){
@@ -360,7 +360,7 @@ clip.addEventListener('loadeddata',()=>{
  screen.width=raw.width=size.width;screen.height=raw.height=size.height;
  $('videoEditor').style.setProperty('--clip-ratio',size.width/size.height);screen._cursor=null;loaded=true;
  $('videoScrub').max=clip.duration;$('videoScrub').value=0;setClipVisibility(true);$('videoStatus').textContent='';
- updateStage('kick');previewPaused();
+ updateStage('kick');previewPaused();$('videoEditor').scrollIntoView({block:'start',behavior:'instant'});
 });
 clip.addEventListener('error',()=>{if(objectUrl){resetClip();$('videoFile').value='';$('videoStatus').textContent='Could not read video. Try MP4.'}});
 clip.addEventListener('seeked',()=>{if(!busy){drawClip();refreshTime()}});
@@ -436,8 +436,8 @@ function reviewTrace(message=''){
  busy=false;mode='';$('addTrackPoint').textContent='Correct path';
  const detected=traceStats?.detected||0,total=traceStats?.total||0;
  const coverage=total?detected/total:0;
- $('trackQuality').textContent=message||(coverage>=.8?'Path traced in '+detected+' of '+total+' sampled frames. Check it.':coverage>0?'Tracked '+detected+' of '+total+' sampled frames. Gaps are uncertain; add a correction if needed.':'The ball was not reliably traced. Add a correction point, or save the verified outcome.');
- if(!message&&traceStats?.yolo)$('trackQuality').textContent+=' Ball detector helped on '+traceStats.yolo+' frames.';
+ $('trackQuality').textContent=message||(coverage>=.8?'Path traced in '+detected+' of '+total+' frames. Check the path.':coverage>0?'Tracked '+detected+' of '+total+' frames. Correct any gaps.':'Tracking uncertain. Correct the path or save the checked result.');
+ if(!message&&traceStats?.yolo)$('trackQuality').title='Ball detector helped on '+traceStats.yolo+' frames.';else $('trackQuality').title='';
  updateStage('review');showVideoMetrics();drawClip();
 }
 $('trackBall').addEventListener('click',async()=>{
@@ -490,7 +490,7 @@ $('trackBall').addEventListener('click',async()=>{
    }
    trace.push({...b,anchor:true});trace.sort((x,y)=>x.t-y.t);
   }
- }catch(e){if(run!==epoch)return;problem='Trace stopped before completion. The confirmed points are kept; add a correction or save your verified result.'}
+ }catch(e){if(run!==epoch)return;problem='Trace incomplete. Your marks are kept. Correct the path or save the checked result.'}
  finally{
   localDetector?.close();if(detector===localDetector)detector=null;
   if(run===epoch){
@@ -544,18 +544,18 @@ for(const id of ['videoDistance','videoCrossing','videoStandard'])$(id).addEvent
 $('saveVideoTrial').addEventListener('click',()=>{
  const m=videoMeasurements(),a=start(),b=finish();
  if(!loaded||busy||stage!=='review'||mode==='goal'||mode==='correction'||Number($('age').value)<13||!a||!b||b.t-a.t<.08||b.t-a.t>5||!['goal','save','wall','miss','unscored'].includes(m.outcome)||!$('videoVerify').checked){
-  $('reviewError').textContent='Finish the review, choose the shot result and confirm it.';return
+  $('reviewError').textContent='Choose the result and confirm your review.';return
  }
  const type=$('videoType').value,setup=$('videoSetup').value;
  if(!['casual','small-goal','empty-goal','keeper','no-goal','reference'].includes(setup)||(setup==='no-goal'&&m.outcome!=='unscored')){$('reviewError').textContent='Choose a valid practice setup and result.';return}
  const standard=type==='free-kick'&&setup==='reference'&&$('videoStandard').checked&&m.outcome!=='unscored',id=makeId(),profile=trialProfile();
- if(setup==='reference'&&!standard){$('reviewError').textContent='Confirm the reference conditions and a scored result, or choose casual practice.';return}
+ if(setup==='reference'&&!standard){$('reviewError').textContent='Confirm the match-style setup and result, or choose casual practice.';return}
  // The confirmed outcome calibrates comparable trials. The estimated path is
  // never saved or used as a probability label; speed and placement are optional.
  roadmap.videos.push({id,date:dailyKey(),type,...m,standard,setup});if(roadmap.videos.length>500)roadmap.videos.shift();
- if(standard){roadmap.trials.push({id,date:dailyKey(),source:'video',standard:true,setup:'reference',profile,attempts:1,goals:m.outcome==='goal'?1:0});if(roadmap.trials.length>1000)roadmap.trials.shift();applyMatchingTrials(roadmap.trials.at(-1));renderTrials()}
- saveRoadmap();if(typeof queueAccountAutosave==='function')queueAccountAutosave();
- resetClip();$('videoFile').value='';$('videoStatus').textContent=standard?'Shot saved; prediction updated. Include misses.':'Practice shot saved in My Progress.';
+ if(standard){roadmap.trials.push({id,date:dailyKey(),source:'video',standard:true,setup:'reference',profile,attempts:1,goals:m.outcome==='goal'?1:0});if(roadmap.trials.length>1000)roadmap.trials.shift();applyMatchingTrials(roadmap.trials.at(-1))}
+ const saved=saveRoadmap();renderTrials();if(typeof queueAccountAutosave==='function')queueAccountAutosave();
+ resetClip();$('videoFile').value='';$('videoStatus').textContent=standard?'Shot saved. Odds updated; include misses.':'Shot saved in My Progress.';if(saved===false)$('videoStatus').textContent='Shot saved for this visit only. Storage unavailable.';$('videoStatus').scrollIntoView({block:'nearest',behavior:'instant'});
 });
 $('resetVideo').addEventListener('click',()=>{resetClip();$('videoFile').value='';$('videoStatus').textContent='Choose another clip.'});
 function updateDrill(){const fk=$('videoType').value==='free-kick';$('videoReferenceOption').disabled=!fk;if(!fk&&$('videoSetup').value==='reference')$('videoSetup').value='casual';updateVideoSetup()}
@@ -572,7 +572,7 @@ window.syncVideoAccess=function(active){
  const eligible=Number($('age').value)>=13;$('videoFile').disabled=!eligible;
  if(!active||!eligible){$('videoDrop').classList.remove('is-over');resetClip();$('videoFile').value=''}
  if(!eligible)$('videoStatus').textContent='Ages 10–12: manual trials only. Video is 13+.';
- else if($('videoStatus').textContent.startsWith('Ages 10–12'))$('videoStatus').textContent='Choose a clip.';
+ else if($('videoStatus').textContent.startsWith('Ages 10–12'))$('videoStatus').textContent='';
  updateDrill();
 };
 window.addEventListener('pagehide',()=>{resetClip()});
