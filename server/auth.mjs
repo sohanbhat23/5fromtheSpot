@@ -4,7 +4,7 @@ const cookie=(name,value,age)=>name+'='+encodeURIComponent(value)+'; Path=/; Sec
 const parse=request=>Object.fromEntries((request.headers.get('cookie')||'').split(';').flatMap(s=>{const i=s.indexOf('=');if(i<1)return [];try{return [[s.slice(0,i).trim(),decodeURIComponent(s.slice(i+1))]]}catch{return []}}));
 export const clearCookies=()=>[cookie(ACCESS,'',0),cookie(REFRESH,'',0)];
 export function sessionCookies(session){return [cookie(ACCESS,session.access_token,Math.min(3600,Number(session.expires_in)||3600)),cookie(REFRESH,session.refresh_token,30*86400)]}
-export function createAuth({url,key,fetcher=fetch}) {
+export function createAuth({url,key,limiter,fetcher=fetch}) {
  const configured=!!(url&&key);
  async function api(path,method='GET',data,token){
   if(!configured)throw Error('Authentication not configured');
@@ -37,6 +37,12 @@ export function createAuth({url,key,fetcher=fetch}) {
   const token=typeof data.token==='string'?data.token.trim():'';
   if(path==='verify'&&!/^\d{6,8}$/.test(token))return response({error:'Enter the code in your email.'},400);
   if(data.captcha_token!=null&&(typeof data.captcha_token!=='string'||data.captcha_token.length>2048))return response({error:'Invalid request'},400);
+  // Fail closed when the durable limiter is missing/unavailable; never send an unmetered email or verification.
+  try{
+   if(!limiter)throw Error('Quota service unavailable');
+   const retry=await limiter({action:path,email,request});
+   if(retry>0)return response({error:'Too many attempts. Please try again later.'},429,[],retry);
+  }catch{return response({error:'Sign-in temporarily unavailable. Please try again later.'},503)}
   if(path==='otp'){const r=await api('otp','POST',{email,create_user:true,...(data.captcha_token?{gotrue_meta_security:{captcha_token:data.captcha_token}}:{})});return r.ok?response({sent:true}):response({error:'Unable to send a code. Check the address or try again later.'},r.status===429?429:400,[],r.status===429?60:0)}
   if(path==='verify'){const r=await api('verify','POST',{email,token,type:'email'});if(!r.ok||!r.data.user?.email_confirmed_at||!r.data.access_token||!r.data.refresh_token)return response({error:r.status===429?'Too many attempts. Please try again later.':'Code invalid or expired. Request another code.'},r.status===429?429:400,[],r.status===429?60:0);return response({signedIn:true,accountKey:r.data.user.id},200,sessionCookies(r.data))}
   return response({error:'Not found'},404)
