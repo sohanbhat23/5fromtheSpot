@@ -20,8 +20,14 @@ export default {async fetch(request){
   const headers=new Headers(request.headers);headers.delete('oai-authenticated-user-id');headers.delete('oai-authenticated-user-email');
   let identity={user:null,cookies:[]};
   if(route==='account'||route==='research'){identity=await auth.identity(request);if(identity.user){headers.set('oai-authenticated-user-id',identity.user.id);headers.set('oai-authenticated-user-email',identity.user.email)}}
-  if(!['GET','HEAD'].includes(request.method)){const declared=Number(headers.get('content-length')||0);if(declared>850000)return failure('Request too large',413)}
-  const body=['GET','HEAD'].includes(request.method)?undefined:await request.arrayBuffer();if(body?.byteLength>850000)return failure('Request too large',413);
+  let body;
+  if(!['GET','HEAD'].includes(request.method)){
+   const limit=850000,declared=headers.get('content-length');
+   if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>limit))return failure('Request too large',413);
+   const reader=request.body?.getReader(),chunks=[];let total=0;
+   if(reader){for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();return failure('Request too large',413)}chunks.push(value)}}
+   body=Buffer.concat(chunks);
+  }
   const canonical=new Request(url.origin+'/api/'+route,{method:request.method,headers,...(body?{body}:{})});
   const result=await worker.fetch(canonical,{DB:db});const out=new Headers(result.headers);for(const c of identity.cookies)out.append('Set-Cookie',c);
   return new Response(result.body,{status:result.status,headers:out});
