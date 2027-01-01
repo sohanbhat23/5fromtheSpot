@@ -11,3 +11,7 @@ public/
 supabase/.temp/
 supabase/.branches/
 *.zip
+
+# Local research outputs and bytecode
+__pycache__/
+research/vision/private/

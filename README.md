@@ -17,3 +17,6 @@ Run `supabase login` in your terminal, then `supabase link --project-ref ulrdxuu
 Guest browser storage is origin specific and can be cleared by the browser. Existing hosted account records remain in the original service; this repository does not contain a copy of personal records. Players can transfer their own progress using their personal backup/restore. No actual user data, access tokens or service keys belong in Git.
 
 The daily Vercel schedule is 13:00 UTC; daylight saving shifts the local time. Public match statistics use the FPL feed and cached snapshot where available. Verify provider refreshes, email delivery and storage before advertising full account sync.
+
+## Experimental video research and mobile verification
+See [the offline vision prototype and independent validation plan](research/vision/README.md) and [the mobile test and physical-device checklist](research/mobile-qa.md). This work deliberately does not feed production inference.

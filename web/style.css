@@ -314,3 +314,10 @@ body:not(.on-start) .navitem{min-height:44px}
  .arcade .canvaswrap canvas{max-width:50.4svh}
  body[data-view=play] header .header-end{display:none}
 }
+
+/* Very short phones: free the space for the actual kick button without shrinking touch targets. */
+@media(max-width:760px) and (max-height:680px){
+ body[data-view=play]:not(.on-start) header nav{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(80px,1fr);overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;min-width:0}
+ body[data-view=play] .arcade .actionrow{order:3}
+ body[data-view=play] .arcade .shotresult{order:4}
+}
