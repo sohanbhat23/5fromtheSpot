@@ -12,7 +12,22 @@ function stableHash(s){let x=2166136261;for(let ch of s)x=Math.imul(x^ch.charCod
 function stablePlayer(key,role){let list=eligiblePlayers().filter(p=>!role||p.role===role).sort((a,b)=>a.id.localeCompare(b.id,'en'));return list.length?list[stableHash(key)%list.length]:null}
 function makeId(){return globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)}
 function tableFrom(root,columns,records,empty){root.replaceChildren();if(!records.length){const p=document.createElement('p');p.textContent=empty;root.append(p);return}const t=document.createElement('table');t.className='history-table';const head=t.createTHead().insertRow();for(const c of columns){const th=document.createElement('th');th.textContent=c;head.append(th)}const body=t.createTBody();for(const record of records){const tr=body.insertRow();for(const v of record)tr.insertCell().textContent=String(v)}root.append(t)}
-function renderChallenges(){renderLegends();
+// A personal weekly activity goal, not a new fixture or a scored leaderboard.
+// Count completed-match dates in the viewer's local calendar, using completion time.
+function weeklyForm(matches,now=new Date()){
+ const start=new Date(now);start.setHours(0,0,0,0);start.setDate(start.getDate()-(start.getDay()+6)%7);
+ const perDay=new Set();
+ for(const m of matches){if(typeof m?.when!=='string')continue;const time=new Date(m.when);if(!Number.isFinite(+time)||time<start||time>now)continue;perDay.add(time.getDay())}
+ const days=Math.min(3,perDay.size),playedToday=perDay.has(now.getDay());
+ return {days,playedToday,complete:days===3};
+}
+function renderWeeklyForm(){
+ const {days,playedToday,complete}=weeklyForm(roadmap.matches);
+ $('weeklyCount').textContent=days+' / 3 days';$('weeklyProgress').value=days;
+ $('weeklyMessage').textContent=complete?'Weekly goal complete.':playedToday?'Today counts! Come back on another day.':'Play a match today to build your weekly form.';
+ $('weeklyMatchNote').textContent=complete?'Weekly form complete. New week Monday.':days+' / 3 match days this week. Come back another day.';
+}
+function renderChallenges(){renderLegends();renderWeeklyForm();
  const series=roadmap.series;$('seriesProgress').textContent=series?(series.index>=series.ids.length?'Series complete · '+series.wins+' wins, '+series.draws+' draws, '+series.losses+' losses.':series.index+'/'+series.ids.length+' completed · '+series.wins+' wins, '+series.draws+' draws, '+series.losses+' losses. '):'No series started.';
  $('seriesStart').textContent=series&&series.index<series.ids.length?'Continue league challenge':'Start league challenge';$('seriesStart').disabled=matchLocked&&!done;
  const sorted=[...roadmap.matches].sort((a,b)=>b.diff-a.diff||b.goals-a.goals||(b.when||"").localeCompare(a.when||"")).slice(0,30);
