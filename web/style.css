@@ -357,3 +357,61 @@ body:not(.on-start) .navitem{min-height:44px}
  body[data-view=play] .arcade .actionrow{order:3}
  body[data-view=play] .arcade .shotresult{order:4}
 }
+
+/* Real-world clip editor: same flat arcade theme, one active step. */
+.clip-workspace{max-width:880px;margin:18px auto 0}
+.clip-header{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:14px}
+.clip-header h3,.clip-review h3{margin:0 0 4px}
+.clip-header .note{font-size:13px;overflow-wrap:anywhere;margin:0}
+.clip-header>div{min-width:0}
+.clip-header button{flex:none}
+.clip-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;margin:0 0 18px;list-style:none;border-bottom:2px solid var(--ink)}
+.clip-steps li{display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 4px;color:var(--muted);font-weight:700;border-bottom:4px solid transparent;margin-bottom:-2px}
+.clip-steps li span{font-family:monospace;display:grid;place-items:center;width:23px;height:23px;background:#e5dbe9;color:var(--ink)}
+.clip-steps li.active{border-color:#008d9b;color:var(--ink)}
+.clip-steps li.active span,.clip-steps li.complete span{background:#008d9b;color:#fff}
+.clip-instruction{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 0 8px;scroll-margin-top:80px}.clip-instruction>div{display:grid;min-width:0;gap:4px}.clip-instruction button{flex:none;min-height:42px;padding:8px 12px}
+.clip-instruction strong{font-size:18px}
+.clip-instruction span{font-size:14px;color:var(--muted);line-height:1.4}
+.clip-workspace .video-canvaswrap{margin:0;background:#210c2d}
+.clip-workspace .video-canvaswrap canvas,.clip-workspace .video-canvaswrap video{display:block;width:min(100%,calc(62vh * var(--clip-ratio,1.7778)));max-width:100%;height:auto;object-fit:contain;margin:auto}
+.clip-workspace .video-canvaswrap video{cursor:pointer}
+.clip-timeline{padding:10px 0 8px;border-bottom:2px solid var(--ink)}
+.clip-transport{display:flex;align-items:center;gap:7px}
+.clip-transport button{min-height:42px;padding:8px 11px;white-space:nowrap}
+.clip-transport output{margin-left:auto;font-family:monospace;font-size:13px;white-space:nowrap}
+.clip-timeline input[type=range]{display:block;margin:8px 0 4px;width:100%;min-height:30px;accent-color:#008d9b}
+.clip-markers{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted)}
+.clip-actions{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:12px 0}
+.clip-actions .textlink{margin-right:auto}
+.clip-progress{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;font-size:13px;margin:10px 0}
+.clip-progress progress{width:100%;height:13px;accent-color:#008d9b}
+.clip-review{border-top:2px solid var(--ink);padding-top:16px;margin-top:18px}
+.clip-review-head{display:flex;gap:14px;align-items:flex-start;justify-content:space-between}
+.clip-review-head>div{min-width:0}
+.clip-review-head .note{margin:5px 0 10px;line-height:1.4}
+.clip-corrections{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.clip-corrections button{min-height:40px;padding:8px 12px}
+.clip-outcome{margin:15px 0}
+.clip-outcome select{width:100%}
+.video-measure-options{margin:12px 0;padding:12px 0;border-block:1px solid #c9bbce}
+.video-measure-options summary{cursor:pointer;font-weight:700}
+.video-measure-options .video-fields{margin:12px 0}
+.clip-review .check{margin:10px 0}
+.clip-review #saveVideoTrial{margin-top:6px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:600px){
+ .clip-header h3{font-size:18px}
+ .clip-steps{margin-bottom:12px}
+ .clip-instruction strong{font-size:16px}
+ .clip-instruction span{font-size:13px}.clip-instruction button{min-height:44px;font-size:12px}
+ .clip-workspace .video-canvaswrap canvas,.clip-workspace .video-canvaswrap video{width:min(100%,calc(48vh * var(--clip-ratio,1.7778)))}
+ .clip-transport{gap:5px}
+ .clip-transport button{min-height:44px;padding:8px;font-size:12px}
+ .clip-transport output{font-size:11px}
+ .clip-actions .primary,.clip-review #saveVideoTrial{flex:1;min-height:44px}
+ .clip-review #saveVideoTrial{width:100%}
+ .clip-review-head{display:block}
+ .clip-corrections{justify-content:flex-start}
+ .clip-corrections button{flex:1}
+}

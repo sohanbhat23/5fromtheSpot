@@ -286,37 +286,24 @@ for(const id of ['faceShape','facialHair','bootColor','difficultyOdds','difficul
 }
 console.log('PASS: distinct rear-facing animation poses, difficulty thresholds, avatar controls and career summary.');
 const videoSrc=fs.readFileSync('web/video-trials.js','utf8');
-const cv=vm.runInNewContext(videoSrc.slice(0,videoSrc.indexOf("(()=>{"))+';({flightSpeed,goalZone,patch,trackPatch,validVideoFile,validClipMetadata,reliableTrack})');
+const cv=vm.runInNewContext(videoSrc.slice(0,videoSrc.indexOf("(()=>{"))+';({flightSpeed,goalZone,validVideoFile,validClipMetadata,videoAnalysisSize})');
 assert.equal(cv.flightSpeed(20,.8),90);assert.equal(cv.flightSpeed(0,1),null);
 assert.equal(cv.goalZone({x:85,y:15},[{x:0,y:0},{x:90,y:90}]),'Top right');
-const frame=(x,y)=>{const data=new Uint8ClampedArray(120*100*4);for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){const k=((y+j)*120+x+i)*4;data[k]=230;data[k+1]=210;data[k+2]=180;}return {width:120,height:100,data}};
-const ball=cv.trackPatch(frame(66,48),cv.patch(frame(40,45),40,45),{x:40,y:45},{x:65,y:48});assert.equal(ball.x,66);assert.equal(ball.y,48);
-// Synthetic geometry fixtures: valid speeds, bounds, exact nine-zone boundaries, occlusion confidence, file metadata.
 for(const [distance,time] of [[0,1],[10,0],[10,NaN],[Infinity,1],[45,.08],[46,1],[20,6]])assert.equal(cv.flightSpeed(distance,time),null);
 for(let r=0;r<3;r++)for(let c=0;c<3;c++)assert.equal(cv.goalZone({x:15+c*30,y:15+r*30},[{x:0,y:0},{x:90,y:90}]),['Top','Middle','Bottom'][r]+' '+['left','centre','right'][c]);
 assert.equal(cv.goalZone({x:NaN,y:15},[{x:0,y:0},{x:90,y:90}]),null);
-assert.equal(cv.goalZone({x:100,y:15},[{x:0,y:0},{x:90,y:90}]),null);
 assert.equal(cv.goalZone({x:1,y:1},[{x:90,y:90},{x:0,y:0}]),null);
 assert.equal(cv.validVideoFile({name:'kick.webm',size:1024,type:'video/webm'}),true);
 for(const type of ['video/quicktime',''])assert.equal(cv.validVideoFile({name:'IMG_1234.MOV',size:1024,type}),true);
 for(const file of [{name:'kick.webm',size:0,type:'video/webm'},{name:'kick.mp4',size:104857601,type:'video/mp4'},{name:'kick.html',size:100,type:'text/html'},{name:'kick.mp4',size:100,type:'text/html'}])assert.equal(cv.validVideoFile(file),false);
 for(const args of [[Infinity,640,360],[31,640,360],[1,0,360],[1,4096,4096],[.01,640,360]])assert.equal(cv.validClipMetadata(...args),false);
 assert.equal(cv.validClipMetadata(15,1920,1080),true);
-assert.equal(cv.reliableTrack([2,4,6],[.9,.8,.7]),true);
-assert.equal(cv.reliableTrack([2,4,6],[.1,.0,.1]),false);
-assert.equal(cv.reliableTrack([90,100],[.9,.8]),false);
-const lost=cv.trackPatch({width:120,height:100,data:new Uint8ClampedArray(120*100*4)},cv.patch(frame(60,50),60,50),{x:60,y:50},{x:65,y:50});
-assert.equal(cv.reliableTrack([lost.error],[lost.confidence]),false);
-let countTrack=0,maxTrackError=0;
-for(const dx of [-30,-16,0,16,30])for(const dy of [-20,-10,0,10,20]){
- const x=60+dx,y=50+dy,hit=cv.trackPatch(frame(x,y),cv.patch(frame(60,50),60,50),{x:60,y:50},{x:x+3,y:y-2});
- maxTrackError=Math.max(maxTrackError,Math.hypot(hit.x-x,hit.y-y));countTrack++;
-}
-assert(maxTrackError<=2);
-console.log('PASS: '+countTrack+' synthetic ball translations, max error '+maxTrackError.toFixed(2)+'px; malformed files, speed/goal boundaries, and uncertain-tracking gates.');
+assert.equal(cv.videoAnalysisSize(1920,1080).width,1280);
+assert.equal(cv.videoAnalysisSize(1080,1920).height,960);
+await import('./test-video-trials.mjs');
 const sh=fs.readFileSync('web/share-results.js','utf8');const share=vm.runInNewContext(sh.slice(sh.indexOf('function shortOpponent'),sh.indexOf('function shareText'))+';({resultText})');
 assert.equal(share.resultText({score:[2,1],dots:[[true,false,true,false,false],[]]},{name:'Bruno Fernandes'}),'5fromtheSpot 🏟️\n⚽️ ❌ ⚽️ ❌ ❌\n2-1 Win vs B. Fernandes');
-console.log('PASS: video patch tracking, measured speed, nine-zone placement and text result sharing.');
+console.log('PASS: video measurements, nine-zone placement and text result sharing.');
 const mockRecords=new Map();
 const db={prepare(sql){return {bind(...args){return {async first(){return mockRecords.get(args[0])??null},async run(){if(sql.startsWith('DELETE'))mockRecords.delete(args[0]);else mockRecords.set(args[0],{payload:args[1],updated_at:args[2]});}}}}}};
 const ar=(user,method='GET',data,origin='https://example.test')=>new Request('https://example.test/api/account',{method,headers:{...(user?{'oai-authenticated-user-id':user,'oai-authenticated-user-email':user+'@test.invalid'}:{}),origin,'content-type':'application/json'},...(data?{body:JSON.stringify(data)}:{})});

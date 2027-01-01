@@ -83,7 +83,7 @@ function renderFilmScenes(){
  if(reduced.matches)return;
  let start=null,last=-Infinity;
  function animate(now){
-  if(view!=='study'||$('studyPage').hidden||reduced.matches){filmAnimationFrame=0;if(reduced.matches)draw(4);return}
+  if(view!=='study'||$('studyPage').hidden||$('videoInstructions')?.hidden||reduced.matches){filmAnimationFrame=0;if(reduced.matches)draw(4);return}
   if(start===null)start=now;
   if(now-last>=80){draw((now-start)/1000);last=now}
   filmAnimationFrame=requestAnimationFrame(animate)
