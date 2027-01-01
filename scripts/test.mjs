@@ -342,7 +342,8 @@ console.log('PASS: guest account access, authenticated save/load, user separatio
  const ids=['progressAvatar','progressName','favoriteClub','progressGoalTotal','filmScene0','filmScene1','filmScene2'];for(const id of ids)assert(landing.includes('id="'+id+'"'));
  assert(fs.readFileSync('web/experience.js','utf8').includes("'favoriteClub'"));
  assert(progressSource.includes("drawKit(sprite)"));
- assert(landing.indexOf('id="videoIntro"')<landing.indexOf('id="videoInstructions"'));
+ assert(/<h2>REAL-WORLD TRIALS\.<\/h2><\/div>\s*<div class="video-instructions" id="videoInstructions">/.test(landing),"The animated guide must immediately follow the Real-World Trials heading.");
+ assert(landing.indexOf('id="videoInstructions"')<landing.indexOf('id="videoIntro"'));
  assert(landing.indexOf('id="filmScene2"')<landing.indexOf('id="videoUpload"'),"Animated filming guide must appear above the video picker.");
  console.log('PASS: 20 favorite club palettes + original colors meet contrast thresholds, shared 11-swatch kit palette, personalized progress and three avatar scenes.');
 }
