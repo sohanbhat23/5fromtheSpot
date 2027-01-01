@@ -16,13 +16,13 @@ function renderChallenges(){renderLegends();
  const series=roadmap.series;$('seriesProgress').textContent=series?(series.index>=series.ids.length?'Series complete · '+series.wins+' wins, '+series.draws+' draws, '+series.losses+' losses.':series.index+'/'+series.ids.length+' completed · '+series.wins+' wins, '+series.draws+' draws, '+series.losses+' losses. '):'No series started.';
  $('seriesStart').textContent=series&&series.index<series.ids.length?'Continue league challenge':'Start league challenge';$('seriesStart').disabled=matchLocked&&!done;
  const sorted=[...roadmap.matches].sort((a,b)=>b.diff-a.diff||b.goals-a.goals||(b.when||"").localeCompare(a.when||"")).slice(0,30);
- tableFrom($('challengeLeaderboard'),['Rank','Mode','Opponent','Score','Result','Date'],sorted.map((m,i)=>[i+1,m.mode==='legend'?'Legends':m.mode==='series'?'League':m.mode==='daily'?'Archive':'Friendly',m.opponent,m.goals+' – '+m.against,m.diff>0?'Win':m.diff===0?'Draw':'Loss',m.day]),'No completed matches yet. Play your first five-shot duel.');
+ tableFrom($('challengeLeaderboard'),['Rank','Mode','Opponent','Score','Result','Date'],sorted.map((m,i)=>[i+1,m.mode==='legend'?'Legends':m.mode==='series'?'League':m.mode==='daily'?'Archive':'Friendly',m.opponent,m.goals+' – '+m.against,m.diff>0?'Win':m.diff===0?'Draw':'Loss',m.day]),'No completed matches yet.');
 }
 function launchChallenge(p,mode){if(!p||playing||(matchLocked&&!done)||!hasProfile)return;
  resetMatch();clearEvidence();$('club').value=p.club;$('roleFilter').value='all';$('matchFilter').value='all';$('searchPlayer').value='';setOpponent(p);if(!p.legend)options(true);activeChallenge={mode,opponent:p.id,day:dailyKey()};
  $('distance').value=22;$('angle').value=0;$('wall').value=0;$('wallSize').value=4;$('power').value=72;$('curve').value=20;aim={x:.8,y:.82};opponentConfirmed=true;showView('play');startMatch()
 }
-function playSeries(){if(!roadmap.series||roadmap.series.index>=roadmap.series.ids.length){const id=makeId();roadmap.series={id,ids:['GK','DEF','MID','FWD'].map(role=>stablePlayer(id+'|'+role,role)?.id).filter(Boolean),index:0,wins:0,draws:0,losses:0};saveRoadmap()}const p=playerMap[roadmap.series.ids[roadmap.series.index]];if(!p||!eligiblePlayers().some(x=>x.id===p.id)){$('seriesProgress').textContent='An opponent is no longer eligible. Start a fresh series.';roadmap.series=null;saveRoadmap();return}launchChallenge(p,'series')}
+function playSeries(){if(!roadmap.series||roadmap.series.index>=roadmap.series.ids.length){const id=makeId();roadmap.series={id,ids:['GK','DEF','MID','FWD'].map(role=>stablePlayer(id+'|'+role,role)?.id).filter(Boolean),index:0,wins:0,draws:0,losses:0};saveRoadmap()}const p=playerMap[roadmap.series.ids[roadmap.series.index]];if(!p||!eligiblePlayers().some(x=>x.id===p.id)){$('seriesProgress').textContent='Opponent unavailable. Start a new series.';roadmap.series=null;saveRoadmap();return}launchChallenge(p,'series')}
 function recordCompletedMatch(){const mode=activeChallenge?.opponent===selected.id?activeChallenge.mode:'friendly',day=activeChallenge?.day||dailyKey(),when=new Date().toISOString(),diff=score[0]-score[1];
 
  roadmap.matches.push({id:makeId(),mode,day,when,opponent:selected.name,role:selected.role,specialist:isSpecialist(selected),startWin:ledger[0]?.before[0]??null,rivalRate:ledger[0]?.q??null,modelVersion:'2026-12-31.29',shots:ledger.map(l=>({kick:l.kick,k:l.k,rk:l.rk,p:l.p,q:l.q,aim:l.aim,setup:l.setup,actual:l.actual,afterUser:l.afterUser,afterRival:l.afterRival})),goals:score[0],against:score[1],diff});if(roadmap.matches.length>200)roadmap.matches.shift();
@@ -48,7 +48,7 @@ function renderLegends(){
  const root=$('legendList'),visible=list.slice(legendPage*LEGENDS_PER_PAGE,(legendPage+1)*LEGENDS_PER_PAGE);root.replaceChildren();
  if(!visible.includes(chosenLegend))chosenLegend=null;
  for(const p of visible){const b=document.createElement('button');b.type='button';b.dataset.legend=p.id;b.className='legend-option';b.setAttribute('aria-pressed',String(p===chosenLegend));b.style.setProperty('--team-color',(STADIUMS[p.club]||STADIUMS.Liverpool)[1]);b.innerHTML='<span class="legend-number" aria-hidden="true">'+p.number+'</span><span><strong>'+esc(p.name)+'</strong><small>'+esc(p.club)+' · '+esc(p.positions[0])+'</small></span>';b.addEventListener('click',()=>selectLegend(p));root.append(b)}
- if(!visible.length){const note=document.createElement('p');note.className='legend-empty';note.textContent='No legends match. Try a different search or position.';root.append(note)}
+ if(!visible.length){const note=document.createElement('p');note.className='legend-empty';note.textContent='No matching legends.';root.append(note)}
  $('legendPageStatus').textContent=list.length?(legendPage*LEGENDS_PER_PAGE+1)+'–'+Math.min(list.length,(legendPage+1)*LEGENDS_PER_PAGE)+' of '+list.length:'0 legends';
  $('legendPrev').disabled=legendPage===0;$('legendNext').disabled=legendPage+1>=totalPages;
  selectLegend(chosenLegend);
@@ -59,7 +59,7 @@ for(const id of ['newOpponent','labNewOpponent','restartMatch','confirmOpponent'
 function trialProfile(){return {age:Math.round(num('age',22)),height:Math.round(num('height',178)),weight:Math.round(num('weight',75)),level:num('level',2),practice:num('practice',1),technique:num('technique',5),strength:num('strength',5),dominance:foot}}
 function trialCounts(s){return {attempts:s.attempts??s.shots?.length??0,goals:s.goals??s.shots?.filter(k=>k.outcome==='goal').length??0}}
 function renderTrials(){
- const sessions=roadmap.trials;tableFrom($('trialHistory'),['Date','Attempts','Goals','Conversion'],sessions.map(s=>{const c=trialCounts(s);return [s.date,c.attempts,c.goals,pct(c.goals/c.attempts)]}),'No real-world sessions recorded.');
+ const sessions=roadmap.trials;tableFrom($('trialHistory'),['Date','Attempts','Goals','Conversion'],sessions.map(s=>{const c=trialCounts(s);return [s.date,c.attempts,c.goals,pct(c.goals/c.attempts)]}),'No sessions yet.');
  $('trialApply').disabled=!sessions.length||(matchLocked&&!done);$('trialClear').disabled=!sessions.length;
 }
 function matchingTrialTotals(sessions,profile,limit=1000){let attempts=0,goals=0,count=0;for(const session of [...sessions].reverse()){if(JSON.stringify(session.profile)!==JSON.stringify(profile))continue;const c=trialCounts(session);if(attempts+c.attempts>limit)break;attempts+=c.attempts;goals+=c.goals;count++}return {attempts,goals,count}}
@@ -68,21 +68,21 @@ function restoreReferenceTrial(){const attempts=num('attempts'),goals=num('goals
 function recoverLegacyCalibration(){const profile=trialProfile(),a=num('attempts'),g=num('goals'),total=matchingTrialTotals(roadmap.trials,profile);if((total.attempts===a&&total.goals===g)||roadmap.trials.some(s=>JSON.stringify(s.profile)===JSON.stringify(profile)&&trialCounts(s).attempts===a&&trialCounts(s).goals===g))restoreReferenceTrial()}
 function applyTrial(session){
  if(!session||matchLocked&&!done)return;
- if(JSON.stringify(trialProfile())!==JSON.stringify(session.profile)){$('trialStatus').textContent='This session belongs to a different player profile. Restore that profile or enter a new session.';return}
+ if(JSON.stringify(trialProfile())!==JSON.stringify(session.profile)){$('trialStatus').textContent='Different player profile. Restore it or enter a new session.';return}
  const c=trialCounts(session);if(c.attempts<1)return;
  trialCalibration=calculateReferenceTrial(trialProfile(),c.attempts,c.goals);
  const {before,after}=trialCalibration;$('calibrate').checked=true;$('attempts').value=c.attempts;$('goals').value=c.goals;
- $('trialComparison').hidden=false;$('trialComparison').innerHTML='<h3>Your updated prediction</h3><div class="trial-rates"><div><span>Before trial</span><strong>'+pct(before)+'</strong></div><div><span>After trial</span><strong>'+pct(after)+'</strong></div><div><span>Observed</span><strong>'+pct(c.goals/c.attempts)+'</strong></div></div><p>Per-kick estimate at the 22-yard reference setup, using '+c.attempts+' recorded attempts and ten prior-equivalent attempts.</p>';
- $('trialRetry').hidden=false;$('trialStatus').textContent='Saved locally. Your player is now calibrated. Pick a new opponent to compare the revised odds.';if(typeof saveProfile==='function')saveProfile();if(typeof queueAccountAutosave==='function')queueAccountAutosave();update();
+ $('trialComparison').hidden=false;$('trialComparison').innerHTML='<h3>Your updated prediction</h3><div class="trial-rates"><div><span>Before trial</span><strong>'+pct(before)+'</strong></div><div><span>After trial</span><strong>'+pct(after)+'</strong></div><div><span>Observed</span><strong>'+pct(c.goals/c.attempts)+'</strong></div></div><p>22-yard goal chance using '+c.attempts+' recorded attempts + 10 prior-equivalent attempts.</p>';
+ $('trialRetry').hidden=false;$('trialStatus').textContent='Saved locally. Choose an opponent to test your new odds.';if(typeof saveProfile==='function')saveProfile();if(typeof queueAccountAutosave==='function')queueAccountAutosave();update();
 }
 function applyMatchingTrials(session){if(!session)return;if(JSON.stringify(session.profile)!==JSON.stringify(trialProfile()))return applyTrial(session);const c=matchingTrialTotals(roadmap.trials,trialProfile());if(c.attempts)applyTrial({...c,profile:trialProfile()});}
 $('trialBegin').addEventListener('click',()=>{
  let a=num('trialAttempts',0),g=num('trialGoals',-1);
- if(!Number.isInteger(a)||!Number.isInteger(g)||a<1||a>1000||g<0||g>a){$('trialStatus').textContent='Enter whole numbers: 1–1,000 attempts and goals between zero and your attempts.';return}
- if(!$('trialConsent').checked){$('trialStatus').textContent='Confirm that these are real attempts under the test conditions.';return}
+ if(!Number.isInteger(a)||!Number.isInteger(g)||a<1||a>1000||g<0||g>a){$('trialStatus').textContent='Enter whole numbers: 1–1,000 attempts; goals cannot exceed attempts.';return}
+ if(!$('trialConsent').checked){$('trialStatus').textContent='Confirm the real trial conditions.';return}
  if(matchLocked&&!done)return;
  const session={id:makeId(),date:dailyKey(),profile:trialProfile(),attempts:a,goals:g};
- roadmap.trials.push(session);const saved=saveRoadmap();renderTrials();applyMatchingTrials(session);if(!saved)$('trialStatus').textContent='Calibrated for this visit; local storage was unavailable.';
+ roadmap.trials.push(session);const saved=saveRoadmap();renderTrials();applyMatchingTrials(session);if(!saved)$('trialStatus').textContent='Calibrated for this visit; storage unavailable.';
 });
 $('trialApply').addEventListener('click',()=>applyMatchingTrials(roadmap.trials.at(-1)));
 $('trialRetry').addEventListener('click',()=>{activeChallenge=null;if(done)resetMatch();opponentConfirmed=false;showView('opponent')});

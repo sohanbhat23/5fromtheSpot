@@ -14,18 +14,18 @@ function restoreProfile(saved){
  if(saved?.version!==1||!saved.values||!['left','right','both'].includes(saved.foot))return false;
  const old=Object.fromEntries(profileFields.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value]));
  function apply(values){for(const id of profileFields){const e=$(id),v=id==='favoriteClub'?(values[id]||''):id==='jerseyPattern'?(values[id]||'plain'):values[id];if(e.type==='checkbox')e.checked=v===true;else if(id==='hairStyle')syncHairChoices($('avatarGender').value,v);else if(typeof v==='string'&&v.length<=120)e.value=v}}
- apply(saved.values);
+ apply(saved.values);syncMeasurementFields();
  const ok=customTabs.every(validateProfileStep)&&validName($('displayName').value)&&$('displayName').value.trim();
- if(!ok){apply(old);return false}
+ if(!ok){apply(old);syncMeasurementFields();return false}
  foot=saved.foot;trialCalibration=null;if(saved.calibration==='reference-v1'&&$('calibrate').checked&&typeof restoreReferenceTrial==='function')restoreReferenceTrial();else if(saved.calibration===undefined&&$('calibrate').checked&&typeof recoverLegacyCalibration==='function')recoverLegacyCalibration();for(const b of $('footToggle').querySelectorAll('button')){b.classList.toggle('selected',b.dataset.foot===foot);b.setAttribute('aria-pressed',String(b.dataset.foot===foot))}
  $('rememberProfile').checked=true;hasProfile=true;reviewedSteps=5;renderPlayer();saveProfile();return true
 }
 window.startArcade=(mode,saved)=>{
  started=true;
  if(mode!=='new'&&restoreProfile(saved)){if(mode==='continue'){showView('opponent');acceptFriend()}else showView('home')}
- else {showView('home');if(mode!=='new')$('profileStatus').textContent='Review and complete your profile again.'}
+ else {showView('home');if(mode!=='new')$('profileStatus').textContent='Review your profile.'}
 };
-$('forgetProfile').addEventListener('click',()=>{if(confirm('Forget your saved profile on this device?')){try{localStorage.removeItem(PROFILE_KEY)}catch{}$('rememberProfile').checked=false;$('rememberProfile').dispatchEvent(new Event('change',{bubbles:true}))}});
+$('forgetProfile').addEventListener('click',()=>{if(confirm('Forget the saved profile on this device?')){try{localStorage.removeItem(PROFILE_KEY)}catch{}$('rememberProfile').checked=false;$('rememberProfile').dispatchEvent(new Event('change',{bubbles:true}))}});
 $('matchFilter').addEventListener('change',()=>options(false));
 const prefs=readLocal(PREF_KEY,{quick:false,tutorial:false});delete prefs.sound;
 $('quickPlay').checked=!!prefs.quick;
@@ -33,14 +33,14 @@ function savePrefs(){writeLocal(PREF_KEY,prefs)}
 $('quickPlay').addEventListener('change',()=>{prefs.quick=$('quickPlay').checked;savePrefs()});
 // The interactive practice is unscored and does not lock or alter the real match.
 let tutorialActive=false,tutorialStep=0,tutorialBusy=false;
-const tutorialSteps=[['1 / 4 · Position the wall','Drag the wall on the pitch or use the wall slider. Set it where you want it.'],['2 / 4 · Pick a corner','Tap the goal or use the arrow keys to aim. Try a top corner.'],['3 / 4 · Set power and curve','Move the power and curve sliders; watch the aim line and chance update.'],['4 / 4 · Practice kick','Take an unscored shot. Your five-kick match starts after practice.']];
+const tutorialSteps=[['1 / 4 · Position the wall','Drag the wall or use its slider.'],['2 / 4 · Pick a corner','Tap the net or use the arrow keys to aim.'],['3 / 4 · Set power and curve','Adjust power and curve to change your odds.'],['4 / 4 · Practice kick','Take a practice kick; it won’t count.']];
 function tutorialRender(){const [title,body]=tutorialSteps[tutorialStep];$('tutorialTitle').textContent=title;$('tutorialText').textContent=body;$('tutorialNext').hidden=tutorialStep===3;$('shoot').textContent=tutorialStep===3?'Take practice kick':'Practice setup';$('shoot').disabled=tutorialStep!==3}
 function startTutorial(){if(playing||done||matchLocked)return;tutorialActive=true;tutorialStep=0;$('tutorialBox').hidden=false;tutorialRender()}
 function endTutorial(){tutorialActive=false;prefs.tutorial=true;savePrefs();$('tutorialBox').hidden=true;$('shoot').disabled=false;$('shoot').textContent=matchLocked?'Take kick '+(round+1):'Lock setup';$('tutorialStart').disabled=matchLocked||done;update()}
 $('tutorialStart').addEventListener('click',startTutorial);
 $('tutorialSkip').addEventListener('click',()=>{if(!tutorialBusy)endTutorial()});
 $('tutorialNext').addEventListener('click',()=>{if(!tutorialBusy&&tutorialStep<3){tutorialStep++;tutorialRender()}});
-async function practiceKick(){if(!tutorialActive||tutorialStep!==3||tutorialBusy)return;tutorialBusy=true;playing=true;lock(true);const s=setup(),f=factors(baseUser(),userBody(),foot,aim,s,0,num('technique',5)),k=outcome(f);await animate(dispersedTarget(f,k),s,k);animation=null;playing=false;tutorialBusy=false;lock(false);endTutorial();$('shotResult').textContent='Practice: '+k+'. Ready? Lock your setup to start the real match.'}
+async function practiceKick(){if(!tutorialActive||tutorialStep!==3||tutorialBusy)return;tutorialBusy=true;playing=true;lock(true);const s=setup(),f=factors(baseUser(),userBody(),foot,aim,s,0,num('technique',5)),k=outcome(f);await animate(dispersedTarget(f,k),s,k);animation=null;playing=false;tutorialBusy=false;lock(false);endTutorial();$('shotResult').textContent='Practice: '+k+'. Lock setup to play.'}
 function onExperienceView(next){
  if(next==='play'&&!prefs.tutorial&&!activeChallenge&&!matchLocked&&!done&&!tutorialActive)startTutorial();
  if(next!=='play'&&tutorialActive&&!tutorialBusy)endTutorial();
@@ -60,7 +60,7 @@ let replayLedger=null;
 function renderExperienceResults(){
  const best=bestKick(),worst=[...ledger].sort((a,b)=>a.p-b.p)[0];
  $('finalScore').textContent=score.join(' – ');
- const insight=best?'Strongest kick: #'+best.kick+' ('+pct(best.p)+' goal chance, '+best.k.toLowerCase()+'). '+(worst&&worst.kick!==best.kick?'Compare kick #'+worst.kick+' with other settings in Shot Lab’s What if? tool.':'Try another corner in Shot Lab to compare the modeled odds.'):'';
+ const insight=best?'Strongest kick: #'+best.kick+' ('+pct(best.p)+' goal chance, '+best.k.toLowerCase()+'). '+(worst&&worst.kick!==best.kick?'Compare kick #'+worst.kick+' in Shot Lab’s What if? tool.':'Compare another corner in Shot Lab.'):'';
  $('matchInsight').textContent=$('labInsight').textContent=insight;
  if(replayLedger!==ledger){replayLedger=ledger;$('replayPick').replaceChildren();for(const l of ledger){const opt=document.createElement('option');opt.value=l.kick;opt.textContent='Kick '+l.kick+' · '+l.k;$('replayPick').append(opt)}initWhatIf()}
  $('friendComparison').hidden=!friendRecord;if(friendRecord)$('friendComparison').textContent='Friend’s score: '+friendRecord.score.join(' – ')+' · Your score: '+score.join(' – ');
@@ -79,7 +79,7 @@ function parseFriend(hash){try{const m=JSON.parse(decodeURIComponent(hash.slice(
 let pendingFriend=location.hash.startsWith('#challenge=')?parseFriend(location.hash):null;
 function acceptFriend(){if(!pendingFriend||!hasProfile)return;const m=pendingFriend,p=playerMap[m.id]||LEGENDS.find(p=>p.id===m.id);pendingFriend=null;if(!p||!p.legend&&!eligiblePlayers().some(x=>x.id===p.id)){ $('matchCount').textContent='This challenge opponent is unavailable in the current roster.';return}
  launchChallenge(p,'friend');resetMatch();applyGeometry(m.setup,m.aim);friendRecord=m;opponentConfirmed=true;startMatch();history.replaceState(null,'',location.pathname+location.search)}
-$('friendChallenge').addEventListener('click',async()=>{const m=challengeData();if(!m)return;if($('customBase').checked||['fkAttempts','leftAttempts','rightAttempts'].some(id=>num(id)>0)||$('rivalFoot').value!=='unknown'){alert('Friend challenges use the shared roster model. Start a match without manual opponent overrides to share an identical setup.');return}const url=location.origin+location.pathname+'#challenge='+encodeURIComponent(JSON.stringify(m));const message='Can you beat my '+score[0]+'–'+score[1]+' against '+selected.name+'? Same opponent and setup.';
+$('friendChallenge').addEventListener('click',async()=>{const m=challengeData();if(!m)return;if($('customBase').checked||['fkAttempts','leftAttempts','rightAttempts'].some(id=>num(id)>0)||$('rivalFoot').value!=='unknown'){alert('Remove manual opponent overrides to share this setup.');return}const url=location.origin+location.pathname+'#challenge='+encodeURIComponent(JSON.stringify(m));const message='Can you beat my '+score[0]+'–'+score[1]+' against '+selected.name+'? Same opponent and setup.';
  try{if(navigator.share){await navigator.share({title:'Five From the Spot',text:message,url});return}await navigator.clipboard.writeText(url);$('friendChallenge').textContent='Challenge link copied'}catch{window.prompt('Copy your challenge link:',url)}});
 for(const id of ['newOpponent','labNewOpponent','rematch','confirmOpponent'])$(id).addEventListener('click',()=>{friendRecord=null});
 function renderAchievements(){renderCareer();const m=roadmap.matches;const badges=[['Keeper conquered',m.some(x=>x.role==='GK'&&x.diff>0)],['Specialist beaten',m.some(x=>x.specialist&&x.diff>0)],['Perfect five',m.some(x=>x.goals===5)]];$('achievements').replaceChildren();for(const [name,earned] of badges){const item=document.createElement('div');item.className=earned?'achievement earned':'achievement';item.textContent=(earned?'✓ ':'— ')+name;$('achievements').append(item)}}
@@ -100,7 +100,7 @@ function renderMatchupPreview(s=setup(),f=factors(baseUser(),userBody(),foot,aim
  if(view!=='opponent'||selected.legend)return;
  const headline=compareForecast(selected,s,f),[label,kind]=difficultyFor(headline.win);
  $('difficultyOdds').textContent=pct(headline.win);$('difficultyLabel').textContent=label;$('difficultyLabel').dataset.level=kind;$('difficultyBar').style.width=pct(headline.win);
- $('difficultyNote').textContent='Same setup: '+s.dist+' yd · '+s.wallSize+' in wall · your shot '+pct(f.p)+'. Standard roster forecast; draws separate.';
+ $('difficultyNote').textContent='Setup: '+s.dist+' yd · '+s.wallSize+' in wall · your shot '+pct(f.p)+'. Draws counted separately.';
  const root=$('opponentCompare'),ids=[selected.id,...comparePins.filter(id=>id!==selected.id)],list=ids.map(id=>playerMap[id]).filter(p=>p&&eligiblePlayers().some(x=>x.id===p.id));
  $('pinOpponent').textContent=comparePins.includes(selected.id)?'Remove from comparison':'Add to comparison';$('pinOpponent').disabled=comparePins.length>=3&&!comparePins.includes(selected.id);
  $('clearComparison').hidden=comparePins.length===0;root.hidden=comparePins.length===0;root.replaceChildren();

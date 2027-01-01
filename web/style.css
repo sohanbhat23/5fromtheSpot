@@ -344,3 +344,16 @@ body:not(.on-start) .navitem{min-height:44px}
  .method-copy .method-data-table{font-size:12px}
  .method-diagnostic-content .calculation-grid{grid-template-columns:1fr}
 }
+
+/* Unit preference stays compact and follows the profile's existing form styling. */
+.measurement-unit-row{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:4px 0 12px}
+.measurement-unit-row label{margin:0;font-size:12px;color:var(--muted)}
+.measurement-unit-row select{width:auto;min-width:100px;margin:0;padding:7px 10px}
+.measurement-fields [hidden]{display:none!important}
+
+/* Short phones: keep score, pitch, power, curve and the kick button in one view. */
+@media(max-width:760px) and (max-height:680px){
+ body[data-view=play]:not(.on-start) header nav{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(80px,1fr);overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;min-width:0}
+ body[data-view=play] .arcade .actionrow{order:3}
+ body[data-view=play] .arcade .shotresult{order:4}
+}

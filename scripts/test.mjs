@@ -154,6 +154,22 @@ for(const cls of ['brand','creator-credit','header-logo-link','intro-mark']){
 }
 assert(page.indexOf(authorX,page.indexOf('class="method-creator"'))<page.indexOf(authorLinkedIn,page.indexOf('class="method-creator"')));
 const methodology=page.slice(page.indexOf('<section id="method"'),page.indexOf('</main>'));
+assert(methodology.includes('https://github.com/sohanbhat23/5fromtheSpot'));
+assert(page.includes('id="measurementUnits"')&&page.includes('id="heightImperial"')&&page.includes('id="weightImperial"'));
+{
+ const validChoice=vm.runInNewContext(app.slice(app.indexOf('function validOpponentChoice('),app.indexOf('function renderFeedStatus('))+';validOpponentChoice');
+ assert(!validChoice(undefined,'p1'));assert(!validChoice({value:'',disabled:true},'p1'));assert(!validChoice({value:'p2',disabled:false},'p1'));assert(validChoice({value:'p1',disabled:false},'p1'));
+ console.log('PASS: empty, disabled or stale opponent choices cannot start a duel.');
+}
+
+{
+ const convert=vm.runInNewContext(app.slice(app.indexOf('function measurementValue('),app.indexOf('function formatMeasurement('))+';measurementValue');
+ assert.equal(convert(178,'height',true),70.1);
+ assert.equal(convert(75,'weight',true),165.3);
+ for(const [kind,min,max] of [['height',110,230],['weight',20,180]])for(let i=min;i<=max;i++)assert.equal(convert(convert(i,kind,true),kind,false),i);
+ console.log('PASS: 282 metric height/weight values round-trip through imperial display without changing the stored measurement.');
+}
+
 assert(methodology.includes('Can you beat a Premier League footballer at free kicks?'));
 assert(methodology.includes('Where this all started')&&methodology.includes('Thanks for playing, and please let me know if you somehow manage to beat Beckham.'));
 assert(methodology.includes('Szoboszlai had scored five direct Premier League free-kick goals'));
