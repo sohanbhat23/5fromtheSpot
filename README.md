@@ -1,5 +1,7 @@
 # 5fromtheSpot
 
+![Five From the Spot logo and a pixel footballer wearing the number five shirt on a retro plum and cyan pitch](docs/readme-banner.png)
+
 **Could you beat a Premier League footballer at free kicks?**
 
 Inspired by ChrisMD's challenge, 5fromtheSpot is a retro football game that lets you find out. Build a pixelated player based on your own football background, pick a Premier League opponent, and go head-to-head over five free kicks each. The simulator uses historical shooting and set-piece data, player attributes and ball-flight mechanics to estimate your chances.
