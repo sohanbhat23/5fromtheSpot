@@ -175,8 +175,14 @@ assert(methodology.includes('Where this all started')&&methodology.includes('Tha
 assert(methodology.includes('Szoboszlai had scored five direct Premier League free-kick goals'));
 assert.equal((methodology.match(/class="math-table method-data-table"/g)||[]).length,6);
 assert(methodology.includes('Launch speed = (striking capacity index / 100) × (12 + 18 × power)'));
-for(const id of ['generalValidation','fkValidation','internationalValidation','fkCoefficients','sensitivityTable','calcHeadline','calcFactors','calcBase','calcRival','calcOdds','calcDistribution','calcLeague','matchLedger','vitalsReadout','sources'])assert.equal((methodology.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
+for(const id of ['generalValidation','fkValidation','internationalValidation','fkCoefficients','blockValidation','sensitivityTable','calcHeadline','calcFactors','calcBase','calcRival','calcOdds','calcDistribution','calcLeague','matchLedger','vitalsReadout','sources'])assert.equal((methodology.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
 assert(methodology.includes('class="method-diagnostics"')&&methodology.includes('https://pubmed.ncbi.nlm.nih.gov/12630787/'));
+const diagnosticsStart=methodology.indexOf('<details class="method-diagnostics">');
+for(const id of ['generalValidation','fkValidation','internationalValidation','fkCoefficients','blockValidation','sensitivityTable','calcHeadline','calcRival','calcDistribution','calcLeague','matchLedger'])assert(methodology.indexOf('id="'+id+'"')<diagnosticsStart, id+' should be visible inline');
+assert(methodology.includes('0.047 × (strength − 5)')&&methodology.includes('0.70 × (0.55 + 0.55C)'));
+const picker=fs.readFileSync('web/index.html','utf8').match(/<input id="videoFile"[^>]*>/)[0];
+assert(picker.includes('accept="video/*"')&&!picker.includes('capture'));
+
 
 assert(fs.readFileSync('web/auth.html','utf8').includes('href="'+authorX+'"'));
 const readme=fs.readFileSync('README.md','utf8');
@@ -292,6 +298,7 @@ assert.equal(cv.goalZone({x:NaN,y:15},[{x:0,y:0},{x:90,y:90}]),null);
 assert.equal(cv.goalZone({x:100,y:15},[{x:0,y:0},{x:90,y:90}]),null);
 assert.equal(cv.goalZone({x:1,y:1},[{x:90,y:90},{x:0,y:0}]),null);
 assert.equal(cv.validVideoFile({name:'kick.webm',size:1024,type:'video/webm'}),true);
+for(const type of ['video/quicktime',''])assert.equal(cv.validVideoFile({name:'IMG_1234.MOV',size:1024,type}),true);
 for(const file of [{name:'kick.webm',size:0,type:'video/webm'},{name:'kick.mp4',size:104857601,type:'video/mp4'},{name:'kick.html',size:100,type:'text/html'},{name:'kick.mp4',size:100,type:'text/html'}])assert.equal(cv.validVideoFile(file),false);
 for(const args of [[Infinity,640,360],[31,640,360],[1,0,360],[1,4096,4096],[.01,640,360]])assert.equal(cv.validClipMetadata(...args),false);
 assert.equal(cv.validClipMetadata(15,1920,1080),true);
