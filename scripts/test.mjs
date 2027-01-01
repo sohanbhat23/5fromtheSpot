@@ -190,6 +190,10 @@ for(const cls of ['brand','creator-credit','header-logo-link','intro-mark']){
 assert(page.indexOf(authorX,page.indexOf('class="method-creator"'))<page.indexOf(authorLinkedIn,page.indexOf('class="method-creator"')));
 const methodology=page.slice(page.indexOf('<section id="method"'),page.indexOf('</main>'));
 assert(methodology.includes('https://github.com/sohanbhat23/5fromtheSpot'));
+assert(methodology.includes('id="method-video-analysis"')&&methodology.includes('id="method-tech-stack"'));
+for(const phrase of ['HTML video element','Canvas 2D API','1,280 pixels','tracing backward','raw video is never uploaded','NumPy','SciPy','scikit-learn','Web Worker','Node.js serverless API','Supabase','PostgreSQL'])assert(methodology.includes(phrase),phrase);
+assert(methodology.includes('Those are research directions, not tools running in the current browser tracker.'));
+
 assert(page.includes('id="measurementUnits"')&&page.includes('id="heightImperial"')&&page.includes('id="weightImperial"'));
 {
  const validChoice=vm.runInNewContext(app.slice(app.indexOf('function validOpponentChoice('),app.indexOf('function renderFeedStatus('))+';validOpponentChoice');
