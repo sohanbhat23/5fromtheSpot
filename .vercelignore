@@ -7,3 +7,4 @@ public/
 .git/
 supabase/.temp/
 *.zip
+.cache/vision/

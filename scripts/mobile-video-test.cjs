@@ -1,6 +1,6 @@
 const {chromium}=require('playwright');const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process');
-const base='http://five-local.test';
+const http=require('node:http');
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'five-video-test-'));
 function fixtures(){
   const w=320,h=180,frames=[];
@@ -18,17 +18,34 @@ function fixtures(){
 fixtures();
 (async()=>{
 const {default:worker}=await import('../dist/server/index.js');
+const headers=Object.fromEntries(require('../vercel.json').headers[0].headers.map(h=>[h.key,h.value]));
+const assetTypes={'.onnx':'application/octet-stream','.mjs':'text/javascript','.wasm':'application/wasm'};
+const server=http.createServer(async(req,res)=>{
+ try{
+  const url=new URL(req.url,'http://127.0.0.1');
+  if(req.method!=='GET'||url.pathname.startsWith('/api/')){
+   res.writeHead(503,{...headers,'Content-Type':'application/json'});res.end('{"error":"offline test"}');return;
+  }
+  if(url.pathname.startsWith('/vision-assets/')){
+   const name=path.basename(url.pathname),type=assetTypes[path.extname(name)];
+   if(!type){res.writeHead(404);res.end();return}
+   res.writeHead(200,{...headers,'Content-Type':type});res.end(fs.readFileSync(path.join(__dirname,'../public/vision-assets',name)));return;
+  }
+  const response=await worker.fetch(new Request(base+req.url));
+  res.writeHead(response.status,{...Object.fromEntries(response.headers),...headers});res.end(Buffer.from(await response.arrayBuffer()));
+ }catch(e){res.writeHead(500);res.end(String(e))}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));server.unref();
+const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 const report=[];
 for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024]]){
  const context=await browser.newContext({viewport:{width,height},isMobile:width<=430,hasTouch:width<=430,deviceScaleFactor:1,reducedMotion:'reduce'});
- const page=await context.newPage(); const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',async r=>{
+ const page=await context.newPage(); const errors=[];page.on('pageerror',e=>errors.push(e.message));await context.route('**/*',async r=>{
   const url=new URL(r.request().url());
   if(url.protocol==='blob:')return r.continue();
   if(url.origin!==base)return r.abort();
-  if(url.pathname==='/api/fpl')return r.fulfill({status:503,contentType:'application/json',body:'{"error":"offline test"}'});
-  const response=await worker.fetch(new Request(url,{method:r.request().method()}));
-  return r.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+  return r.continue();
  });await page.goto(base,{waitUntil:'domcontentloaded'});await page.locator('#startGame').click({timeout:15000});
  await page.locator('#age').fill(width===320?'10':'22');await page.locator('#height').fill(width===320?'135':'178');await page.locator('#weight').fill(width===320?'30':'75');
  if(width===390){
@@ -63,20 +80,22 @@ for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024]]){
   await page.locator('#videoFile').setInputFiles(path.join(temp,'bad.mp4'));
   await page.waitForFunction(()=>document.getElementById('videoStatus').textContent.match(/Could not read|could not read|readable video|Unsupported video|not a supported video/),{},{timeout:10000});
   await page.locator('#videoFile').setInputFiles(path.join(temp,'kick.webm'));await page.locator('#videoEditor').waitFor({state:'visible',timeout:10000});
-  await page.locator('#markStart').click();let box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*40/320,y:box.height*130/180}});
+  await page.locator('#trackCanvas').scrollIntoViewIfNeeded();let box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*40/320,y:box.height*130/180}});
   await page.locator('#videoScrub').evaluate(el=>{el.value='.9';el.dispatchEvent(new Event('input',{bubbles:true}))});
   await page.waitForFunction(()=>!document.getElementById('trialVideo').seeking&&Math.abs(document.getElementById('trialVideo').currentTime-.9)<.05);
-  await page.locator('#markEnd').click();await page.locator('#trackBall').click();await page.locator('#trackReview').waitFor({state:'visible',timeout:18000});
+  await page.locator('#trackCanvas').click({position:{x:box.width*225/320,y:box.height*51/180}});await page.locator('#trackBall').click();await page.locator('#trackReview').waitFor({state:'visible',timeout:90000});
   const quality=await page.locator('#trackQuality').innerText();
   await page.locator('#markEndpoint').click();box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*229/320,y:box.height*49/180}});
-  await page.locator('#markGoal').click();box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*210/320,y:box.height*15/180}});await page.locator('#trackCanvas').click({position:{x:box.width*305/320,y:box.height*100/180}});
-  await page.locator('#videoOutcome').selectOption('goal');await page.locator('#videoDistance').fill('20.1');await page.locator('#videoCrossing').check();
+  await page.locator('#trackBall').click();await page.locator('#trackReview').waitFor({state:'visible',timeout:90000});
+  await page.locator('#videoOutcome').selectOption('goal');await page.locator('#videoMeasureOptions summary').click();
+  await page.locator('#markGoal').click();await page.waitForFunction(()=>document.getElementById('markGoal').textContent==='Cancel goal marking');box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*210/320,y:box.height*15/180}});await page.locator('#trackCanvas').click({position:{x:box.width*305/320,y:box.height*100/180}});
+  await page.locator('#videoDistance').fill('20.1');await page.locator('#videoCrossing').check();
   const metrics=await page.locator('#videoMetrics').innerText();assert(metrics.includes('Middle left'),metrics);assert(metrics.includes('80 km/h'),metrics);
-  await page.locator('#saveVideoTrial').click();assert((await page.locator('#videoStatus').innerText()).includes('Confirm'));
-  await page.locator('#videoVerify').check();await page.locator('#saveVideoTrial').click();assert((await page.locator('#videoStatus').innerText()).includes('Shot saved'));
+  await page.locator('#saveVideoTrial').click();assert((await page.locator('#reviewError').innerText()).includes('confirm'));
+  await page.locator('#videoVerify').check();await page.locator('#saveVideoTrial').click();assert(/shot saved/i.test(await page.locator('#videoStatus').innerText()));
   assert(await page.locator('#videoEditor').isHidden());report.push({video:'decoded actual WebM, tracked, corrected, verified, saved',quality,metrics});
  }
  assert(!errors.length,errors.join('\n'));await context.close();
 }
-console.log(JSON.stringify(report,null,2));await browser.close();fs.rmSync(temp,{recursive:true,force:true});
+console.log(JSON.stringify(report,null,2));await browser.close();await new Promise(r=>server.close(r));fs.rmSync(temp,{recursive:true,force:true});
 })().catch(e=>{console.error(e);fs.rmSync(temp,{recursive:true,force:true});process.exit(1)});

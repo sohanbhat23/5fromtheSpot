@@ -36,4 +36,4 @@ For local development and hosting, see [Development and deployment](docs/DEPLOYM
 
 ## Experimental video research and mobile verification
 
-See [the offline vision prototype and independent validation plan](research/vision/README.md) and [the mobile test and physical-device checklist](research/mobile-qa.md). This research does not feed production inference.
+See [the offline vision prototype and independent validation plan](research/vision/README.md) and [the mobile test and physical-device checklist](research/mobile-qa.md). This research does not feed production inference. The browser-local YOLOX-assisted tracker is documented in [YOLO ball tracking](docs/yolo-ball-tracking.md).

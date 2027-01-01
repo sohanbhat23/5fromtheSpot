@@ -1,6 +1,6 @@
 # Real-world vision research (offline only)
 
-This is a separate experimental tool, **not part of the game API, account storage, or fitted prediction model**. The live game's current local video review remains unchanged. The prototype contains no footage-upload or external API integration. Run the ML packages with network disabled after trusted model setup; package behavior depends on the checkpoint/config. The CLI runs on a private research workstation with local model files. Do not commit footage, ground truth tied to personal information, or checkpoints.
+This is a separate experimental tool, **not part of the game API, account storage, or fitted prediction model**. The live game uses its own browser-based YOLOX-assisted video review; this offline pipeline is separate and does not change it or its prediction inputs. The prototype contains no footage-upload or external API integration. Run the ML packages with network disabled after trusted model setup; package behavior depends on the checkpoint/config. The CLI runs on a private research workstation with local model files. Do not commit footage, ground truth tied to personal information, or checkpoints.
 
 ## Run
 

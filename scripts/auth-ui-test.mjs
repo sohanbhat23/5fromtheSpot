@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import fs from 'node:fs';
+const source=fs.readFileSync('web/auth-page.js','utf8');
+const elements=new Map();
+function element(id){
+ if(!elements.has(id)){
+  const obj={value:'',textContent:'',hidden:false,disabled:false,readOnly:false,events:{},focus(){},reportValidity(){return !!elements.get('email')?.value.includes('@')},addEventListener(name,fn){this.events[name]=fn},querySelector(){return element(id+'Submit')}};
+  elements.set(id,obj);
+ }
+ return elements.get(id);
+}
+let time=1000000,tick,calls=[],responses=[],navigated='';
+const store=new Map();
+const localStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+const ctx=vm.createContext({document:{getElementById:element},URLSearchParams,location:{search:'',assign:v=>navigated=v},localStorage,sessionStorage:localStorage,Date:{now:()=>time},setInterval:fn=>{tick=fn},fetch:async(path,options)=>{calls.push({path,body:JSON.parse(options.body)});const r=responses.shift();assert(r,'Unexpected network request');return r}});
+element('email').value='test@example.invalid';
+element('codeForm').hidden=true;
+vm.runInContext(source,ctx);
+const fire=async(id,event='click')=>{element(id).events[event]({preventDefault(){}});await new Promise(resolve=>setImmediate(resolve));};
+responses.push(Response.json({error:'rate limited'},{status:429,headers:{'Retry-After':'45'}}));
+await fire('emailForm','submit');
+assert.equal(calls.length,1);
+assert.equal(element('codeForm').hidden,false);
+assert.equal(element('emailForm').hidden,true);
+assert.equal(element('resend').disabled,true);
+assert.match(element('status').textContent,/latest code/);
+assert.equal(element('codeFormSubmit').disabled,false);
+await fire('resend');
+assert.equal(calls.length,1,'No resend while cooldown is active');
+await fire('changeEmail');
+assert.equal(element('sendCode').disabled,true);
+await fire('existingCode');
+assert.equal(calls.length,1,'Existing code action does not send email');
+assert.equal(element('codeForm').hidden,false);
+time+=45000;tick();
+assert.equal(element('resend').disabled,false);
+responses.push(Response.json({sent:true}));
+await fire('resend');
+assert.equal(element('resend').disabled,true);
+assert.match(element('status').textContent,/newest code/);
+element('code').value='123456';
+responses.push(Response.json({error:'Code invalid or expired.'},{status:400}));
+await fire('codeForm','submit');
+assert.equal(element('codeForm').hidden,false);
+assert.equal(element('codeFormSubmit').disabled,false);
+responses.push(Response.json({signedIn:true,accountKey:'fixture-key'}));
+await fire('codeForm','submit');
+assert.equal(navigated,'/?account=1');
+assert.equal(store.get('five-account-owner'),'fixture-key');
+console.log('PASS: rate-limit recovery to code form, blocked rapid resend, existing-code entry, expiry, invalid-code retry and successful sign-in redirect (fixture-only).');

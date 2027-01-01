@@ -5,13 +5,14 @@ Use the public production site only as a guest and without entering real identif
 ## Repeatable automation
 
 ```sh
-npm install --no-save playwright@1.58.2
+npm ci
+npm install --no-save --no-package-lock playwright@1.58.2
 npx playwright install chromium
 npm run build
 node scripts/mobile-video-test.cjs
 ```
 
-A local Worker is intercepted by Playwright so no real user records or statistics are used. The test uses generated video only. The test covers 320×568, 390×844, 430×932 and 768×1024 viewports, avatar preview and palette selection, onboarding gate, scoreboard/pitch/primary sliders/kick button visibility, overflow, guest age gate, full five-kick match and Shot Lab, and corrupted/valid video review. A viewport emulation is not physical-device testing.
+A loopback HTTP server serves the built Worker and pinned local vision assets under production security headers, with network requests to external origins blocked and API calls returning offline errors. No real user records or statistics are used. The test uses generated video only. The test covers 320×568, 390×844, 430×932 and 768×1024 viewports, avatar preview and palette selection, onboarding gate, scoreboard/pitch/primary sliders/kick button visibility, overflow, guest age gate, full five-kick match and Shot Lab, and corrupted/valid video review. A viewport emulation is not physical-device testing.
 
 ## Physical phones required before marking mobile validated
 

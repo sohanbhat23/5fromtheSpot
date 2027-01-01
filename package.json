@@ -6,7 +6,11 @@
     "build": "node scripts/build.mjs",
     "test": "node scripts/test.mjs",
     "dev": "node scripts/dev.mjs",
-    "test:security": "node scripts/security-test.mjs",
+    "test:security": "node scripts/security-test.mjs && node scripts/test-rate-limit-sql.mjs && node scripts/port-test.mjs && node scripts/auth-ui-test.mjs",
     "verify": "npm run build && npm test && npm run test:security"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "onnxruntime-web": "1.22.0"
   }
 }

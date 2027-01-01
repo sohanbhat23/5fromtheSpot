@@ -42,6 +42,41 @@ assert(Object.values(c.positions).every(p=>!p.positions.some(code=>['DEF','MID',
 assert(!fs.readFileSync('web/app.js','utf8').includes('personal metrics unavailable'));
 assert(!fs.readFileSync('web/app.js','utf8').includes('No comparable individual conversion or placement record'));
 console.log('PASS: all roster positions, multi-position labels, and placeholder removal');
+// Search spans all eligible clubs and tolerates names as supporters type them.
+{
+ const search=vm.createContext({});
+ vm.runInContext(app.slice(app.indexOf('function searchNameKey('),app.indexOf('function options('))+';this.find=searchPlayers;this.rank=playerSearchRank;',search);
+ const players=[{name:'Virgil van Dijk',club:'Liverpool'},{name:'Bruno Fernandes',club:'Manchester United'},{name:'Martin Ødegaard',club:'Arsenal'},{name:'Dominik Szoboszlai',club:'Liverpool'},{name:'Bryan Mbeumo',club:'Manchester United'},{name:'Antoine Semenyo',club:'Manchester City'},{name:'João Gomes',club:'Wolves'}];
+ for(const [q,name] of [['van dijk','Virgil van Dijk'],['van dyck','Virgil van Dijk'],['dijk virgil','Virgil van Dijk'],['b. fernandes','Bruno Fernandes'],['bruno','Bruno Fernandes'],['odegaard','Martin Ødegaard'],['szobozlai','Dominik Szoboszlai'],['mbeumo','Bryan Mbeumo'],['joao gomes','João Gomes']])assert.equal(search.find(players,q)[0]?.name,name,q);
+ assert.equal(search.find(players,'zzkqqz').length,0);
+ assert.equal(search.find(players,'').length,players.length);
+ const roster=Object.entries(c.s).flatMap(([club,ps])=>ps.map(p=>({...p,club})));
+ for(const p of roster)assert.equal(search.find(roster,p.name)[0]?.name,p.name,p.name);
+ const nodes=Object.fromEntries(['club','roleFilter','matchFilter','searchPlayer'].map(id=>[id,{value:'Liverpool'}]));nodes.searchPlayer.value='Bruno';
+ let keep;
+ vm.runInNewContext(app.slice(app.indexOf('function handlePlayerSearch('),app.indexOf('function initials('))+';handlePlayerSearch()',{$:id=>nodes[id],options:value=>keep=value});
+ assert.deepEqual([nodes.club.value,nodes.roleFilter.value,nodes.matchFilter.value,keep],['all','all','all',false]);
+ const auth=fs.readFileSync('web/auth.html','utf8'),authCSS=fs.readFileSync('web/auth.css','utf8'),css=fs.readFileSync('web/style.css','utf8');
+ assert(auth.includes('family=Pixelify+Sans')&&auth.includes('family=Space+Grotesk'));assert(!/system-ui|Arial|Courier New|ui-monospace/.test(authCSS+css));
+ assert(!app.includes("textContent='Starting rate: '"));
+ const layout=fs.readFileSync('web/index.html','utf8');
+ for(const id of ['labOverview','labViewSwitch','labResultsTab','opponentModelDetails','labModelDetails'])assert(layout.includes('id="'+id+'"'));
+ const panels=Object.fromEntries(['labOverview','labResult','labViewSwitch','labOverviewTab','labResultsTab'].map(id=>[id,{hidden:false,setAttribute(k,v){this[k]=v}}]));
+ const panelCtx=vm.createContext({$:id=>panels[id],done:false});
+ vm.runInContext(app.slice(app.indexOf("let labMode='overview'"),app.indexOf("$('labOverviewTab').addEventListener"))+';this.switchView=setLabMode;',panelCtx);
+ panelCtx.switchView('results');assert(panels.labResult.hidden&&!panels.labOverview.hidden&&panels.labViewSwitch.hidden);
+ panelCtx.done=true;panelCtx.switchView('results');assert(!panels.labResult.hidden&&panels.labOverview.hidden&&!panels.labViewSwitch.hidden);panelCtx.switchView('overview');assert(panels.labResult.hidden&&!panels.labOverview.hidden);
+ // The special compact pitch rules must remain exclusively inside phone-sized
+ // touch media queries; a narrow mouse-driven desktop must use the base layout.
+ const phoneCSS=css.slice(css.indexOf('/* Compact gameplay is for phone-sized'),css.indexOf('/* Creator links retain'));
+ assert.match(phoneCSS,/@media \(max-width:600px\) and \(hover:none\) and \(pointer:coarse\)\s*\{/);
+ assert.match(phoneCSS,/\.arcade \.canvaswrap canvas\{[^}]*max-width:55\.5svh/);
+ assert.match(phoneCSS,/@media \(max-width:600px\) and \(hover:none\) and \(pointer:coarse\) and \(max-height:680px\)\{[^}]*max-width:50\.4svh/);
+ assert.equal((css.match(/@media \(max-width:600px\) and \(hover:none\) and \(pointer:coarse\) and \(max-height:680px\)/g)||[]).length,2);
+ console.log('PASS: phone-only compact pitch and short-phone navigation media gates.');
+ console.log('PASS: cross-club player search, accented names, initials, typos, exact roster names, two-family fonts and compact Shot Lab views.');
+}
+
 vm.runInContext(fs.readFileSync('web/free-kick-data.js','utf8')+'\nthis.fk=FREE_KICK_DATA;',c);
 vm.runInContext(fs.readFileSync('web/penalty-directions.js','utf8')+'\nthis.pen=PENALTY_DIRECTIONS;',c);
 vm.runInContext(fs.readFileSync('web/stadiums.js','utf8')+'\nthis.venues=STADIUMS;this.photos=STADIUM_PHOTOS;',c);
@@ -155,6 +190,10 @@ for(const cls of ['brand','creator-credit','header-logo-link','intro-mark']){
 assert(page.indexOf(authorX,page.indexOf('class="method-creator"'))<page.indexOf(authorLinkedIn,page.indexOf('class="method-creator"')));
 const methodology=page.slice(page.indexOf('<section id="method"'),page.indexOf('</main>'));
 assert(methodology.includes('https://github.com/sohanbhat23/5fromtheSpot'));
+assert(methodology.includes('id="method-video-analysis"')&&methodology.includes('id="method-tech-stack"'));
+for(const phrase of ['HTML video element','Canvas 2D API','1,280 pixels','tracing backward','raw video is never uploaded','NumPy','SciPy','scikit-learn','Web Worker','Node.js serverless API','Supabase','PostgreSQL'])assert(methodology.includes(phrase),phrase);
+assert(methodology.includes('YOLOX-Nano')&&methodology.includes('Research directions for biomechanics'));
+
 assert(page.includes('id="measurementUnits"')&&page.includes('id="heightImperial"')&&page.includes('id="weightImperial"'));
 {
  const validChoice=vm.runInNewContext(app.slice(app.indexOf('function validOpponentChoice('),app.indexOf('function renderFeedStatus('))+';validOpponentChoice');
@@ -175,8 +214,14 @@ assert(methodology.includes('Where this all started')&&methodology.includes('Tha
 assert(methodology.includes('Szoboszlai had scored five direct Premier League free-kick goals'));
 assert.equal((methodology.match(/class="math-table method-data-table"/g)||[]).length,6);
 assert(methodology.includes('Launch speed = (striking capacity index / 100) × (12 + 18 × power)'));
-for(const id of ['generalValidation','fkValidation','internationalValidation','fkCoefficients','sensitivityTable','calcHeadline','calcFactors','calcBase','calcRival','calcOdds','calcDistribution','calcLeague','matchLedger','vitalsReadout','sources'])assert.equal((methodology.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
+for(const id of ['generalValidation','fkValidation','internationalValidation','fkCoefficients','blockValidation','sensitivityTable','calcHeadline','calcFactors','calcBase','calcRival','calcOdds','calcDistribution','calcLeague','matchLedger','vitalsReadout','sources'])assert.equal((methodology.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
 assert(methodology.includes('class="method-diagnostics"')&&methodology.includes('https://pubmed.ncbi.nlm.nih.gov/12630787/'));
+const diagnosticsStart=methodology.indexOf('<details class="method-diagnostics">');
+for(const id of ['generalValidation','fkValidation','internationalValidation','fkCoefficients','blockValidation','sensitivityTable','calcHeadline','calcRival','calcDistribution','calcLeague','matchLedger'])assert(methodology.indexOf('id="'+id+'"')<diagnosticsStart, id+' should be visible inline');
+assert(methodology.includes('0.047 × (strength − 5)')&&methodology.includes('0.70 × (0.55 + 0.55C)'));
+const picker=fs.readFileSync('web/index.html','utf8').match(/<input id="videoFile"[^>]*>/)[0];
+assert(picker.includes('accept="video/*"')&&!picker.includes('capture'));
+
 
 assert(fs.readFileSync('web/auth.html','utf8').includes('href="'+authorX+'"'));
 const readme=fs.readFileSync('README.md','utf8');
@@ -280,36 +325,25 @@ for(const id of ['faceShape','facialHair','bootColor','difficultyOdds','difficul
 }
 console.log('PASS: distinct rear-facing animation poses, difficulty thresholds, avatar controls and career summary.');
 const videoSrc=fs.readFileSync('web/video-trials.js','utf8');
-const cv=vm.runInNewContext(videoSrc.slice(0,videoSrc.indexOf("(()=>{"))+';({flightSpeed,goalZone,patch,trackPatch,validVideoFile,validClipMetadata,reliableTrack})');
+const cv=vm.runInNewContext(videoSrc.slice(0,videoSrc.indexOf("(()=>{"))+';({flightSpeed,goalZone,validVideoFile,validClipMetadata,videoAnalysisSize})');
 assert.equal(cv.flightSpeed(20,.8),90);assert.equal(cv.flightSpeed(0,1),null);
 assert.equal(cv.goalZone({x:85,y:15},[{x:0,y:0},{x:90,y:90}]),'Top right');
-const frame=(x,y)=>{const data=new Uint8ClampedArray(120*100*4);for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){const k=((y+j)*120+x+i)*4;data[k]=230;data[k+1]=210;data[k+2]=180;}return {width:120,height:100,data}};
-const ball=cv.trackPatch(frame(66,48),cv.patch(frame(40,45),40,45),{x:40,y:45},{x:65,y:48});assert.equal(ball.x,66);assert.equal(ball.y,48);
-// Synthetic geometry fixtures: valid speeds, bounds, exact nine-zone boundaries, occlusion confidence, file metadata.
 for(const [distance,time] of [[0,1],[10,0],[10,NaN],[Infinity,1],[45,.08],[46,1],[20,6]])assert.equal(cv.flightSpeed(distance,time),null);
 for(let r=0;r<3;r++)for(let c=0;c<3;c++)assert.equal(cv.goalZone({x:15+c*30,y:15+r*30},[{x:0,y:0},{x:90,y:90}]),['Top','Middle','Bottom'][r]+' '+['left','centre','right'][c]);
 assert.equal(cv.goalZone({x:NaN,y:15},[{x:0,y:0},{x:90,y:90}]),null);
-assert.equal(cv.goalZone({x:100,y:15},[{x:0,y:0},{x:90,y:90}]),null);
 assert.equal(cv.goalZone({x:1,y:1},[{x:90,y:90},{x:0,y:0}]),null);
 assert.equal(cv.validVideoFile({name:'kick.webm',size:1024,type:'video/webm'}),true);
+for(const type of ['video/quicktime',''])assert.equal(cv.validVideoFile({name:'IMG_1234.MOV',size:1024,type}),true);
 for(const file of [{name:'kick.webm',size:0,type:'video/webm'},{name:'kick.mp4',size:104857601,type:'video/mp4'},{name:'kick.html',size:100,type:'text/html'},{name:'kick.mp4',size:100,type:'text/html'}])assert.equal(cv.validVideoFile(file),false);
 for(const args of [[Infinity,640,360],[31,640,360],[1,0,360],[1,4096,4096],[.01,640,360]])assert.equal(cv.validClipMetadata(...args),false);
 assert.equal(cv.validClipMetadata(15,1920,1080),true);
-assert.equal(cv.reliableTrack([2,4,6],[.9,.8,.7]),true);
-assert.equal(cv.reliableTrack([2,4,6],[.1,.0,.1]),false);
-assert.equal(cv.reliableTrack([90,100],[.9,.8]),false);
-const lost=cv.trackPatch({width:120,height:100,data:new Uint8ClampedArray(120*100*4)},cv.patch(frame(60,50),60,50),{x:60,y:50},{x:65,y:50});
-assert.equal(cv.reliableTrack([lost.error],[lost.confidence]),false);
-let countTrack=0,maxTrackError=0;
-for(const dx of [-30,-16,0,16,30])for(const dy of [-20,-10,0,10,20]){
- const x=60+dx,y=50+dy,hit=cv.trackPatch(frame(x,y),cv.patch(frame(60,50),60,50),{x:60,y:50},{x:x+3,y:y-2});
- maxTrackError=Math.max(maxTrackError,Math.hypot(hit.x-x,hit.y-y));countTrack++;
-}
-assert(maxTrackError<=2);
-console.log('PASS: '+countTrack+' synthetic ball translations, max error '+maxTrackError.toFixed(2)+'px; malformed files, speed/goal boundaries, and uncertain-tracking gates.');
+assert.equal(cv.videoAnalysisSize(1920,1080).width,1280);
+assert.equal(cv.videoAnalysisSize(1080,1920).height,1280);
+await import('./test-video-trials.mjs');
+await import('./test-yolo-tracker.mjs');
 const sh=fs.readFileSync('web/share-results.js','utf8');const share=vm.runInNewContext(sh.slice(sh.indexOf('function shortOpponent'),sh.indexOf('function shareText'))+';({resultText})');
 assert.equal(share.resultText({score:[2,1],dots:[[true,false,true,false,false],[]]},{name:'Bruno Fernandes'}),'5fromtheSpot 🏟️\n⚽️ ❌ ⚽️ ❌ ❌\n2-1 Win vs B. Fernandes');
-console.log('PASS: video patch tracking, measured speed, nine-zone placement and text result sharing.');
+console.log('PASS: video measurements, nine-zone placement and text result sharing.');
 const mockRecords=new Map();
 const db={prepare(sql){return {bind(...args){return {async first(){return mockRecords.get(args[0])??null},async run(){if(sql.startsWith('DELETE'))mockRecords.delete(args[0]);else mockRecords.set(args[0],{payload:args[1],updated_at:args[2]});}}}}}};
 const ar=(user,method='GET',data,origin='https://example.test')=>new Request('https://example.test/api/account',{method,headers:{...(user?{'oai-authenticated-user-id':user,'oai-authenticated-user-email':user+'@test.invalid'}:{}),origin,'content-type':'application/json'},...(data?{body:JSON.stringify(data)}:{})});
@@ -320,6 +354,18 @@ assert.equal((await (await worker.fetch(ar('a'),{DB:db})).json()).saved.profile.
 assert.equal((await (await worker.fetch(ar('b'),{DB:db})).json()).saved,null);
 assert.equal((await worker.fetch(ar('a','DELETE',null,'https://other.test'),{DB:db})).status,403);
 assert.equal((await worker.fetch(ar('a','DELETE'),{DB:db})).status,200);
+// Casual sessions and unscored clips persist without a reference-calibration flag.
+const casual={...accountPayload,roadmap:{matches:[],trials:[{id:'casual-1',setup:'small-goal',standard:false,attempts:5,goals:4}],videos:[{id:'clip-1',type:'shooting',setup:'no-goal',standard:false,outcome:'unscored',speed:null,zone:null}]}};
+assert.equal((await worker.fetch(ar('a','PUT',casual),{DB:db})).status,200);
+assert.equal((await (await worker.fetch(ar('a'),{DB:db})).json()).saved.roadmap.videos[0].outcome,'unscored');
+const falseReference=structuredClone(casual);falseReference.roadmap.trials[0].standard=true;
+assert.equal((await worker.fetch(ar('a','PUT',falseReference),{DB:db})).status,400);
+const bogusSpeed=structuredClone(casual);bogusSpeed.roadmap.videos[0].speed=100;
+assert.equal((await worker.fetch(ar('a','PUT',bogusSpeed),{DB:db})).status,400);
+const impossibleGoal=structuredClone(casual);impossibleGoal.roadmap.videos[0].outcome='goal';
+assert.equal((await worker.fetch(ar('a','PUT',impossibleGoal),{DB:db})).status,400);
+assert.equal((await worker.fetch(ar('a','DELETE'),{DB:db})).status,200);
+console.log('PASS: casual practice and unscored clips save, false reference flags and unverified speed rejected.');
 console.log('PASS: guest account access, authenticated save/load, user separation and cross-origin protection.');
 // v24: personal progress identity, shared palette and all selectable club themes.
 {
@@ -336,6 +382,9 @@ console.log('PASS: guest account access, authenticated save/load, user separatio
  const ids=['progressAvatar','progressName','favoriteClub','progressGoalTotal','filmScene0','filmScene1','filmScene2'];for(const id of ids)assert(landing.includes('id="'+id+'"'));
  assert(fs.readFileSync('web/experience.js','utf8').includes("'favoriteClub'"));
  assert(progressSource.includes("drawKit(sprite)"));
+ assert(/<h2>REAL-WORLD TRIALS\.<\/h2><\/div>\s*<div class="video-instructions" id="videoInstructions">/.test(landing),"The animated guide must immediately follow the Real-World Trials heading.");
+ assert(landing.indexOf('id="videoInstructions"')<landing.indexOf('id="videoIntro"'));
+ assert(landing.indexOf('id="filmScene2"')<landing.indexOf('id="videoUpload"'),"Animated filming guide must appear above the video picker.");
  console.log('PASS: 20 favorite club palettes + original colors meet contrast thresholds, shared 11-swatch kit palette, personalized progress and three avatar scenes.');
 }
 // Broaden server rejection tests, including account scope and invalid methods.
@@ -384,7 +433,7 @@ console.log('PASS: malformed account payload, unauthorized save, zero-time video
  const ref=vm.runInNewContext('const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));'+app.slice(app.indexOf('function referenceCalibration('),app.indexOf('function clearReferenceCalibration('))+';referenceCalibration');
  const combine=vm.runInNewContext(study.slice(study.indexOf('function trialCounts('),study.indexOf('function renderTrials('))+study.slice(study.indexOf('function matchingTrialTotals('),study.indexOf('function calculateReferenceTrial('))+';matchingTrialTotals');
  const profile={age:22,dominance:'right'};
- assert.equal(JSON.stringify(combine([{profile,attempts:20,goals:3},{profile:{age:23},attempts:30,goals:20},{profile,attempts:10,goals:2}],profile)),JSON.stringify({attempts:30,goals:5,count:2}));
+ assert.equal(JSON.stringify(combine([{profile,attempts:20,goals:3},{profile:{age:23},attempts:30,goals:20},{profile,attempts:10,goals:2},{profile,attempts:100,goals:100,standard:false}],profile)),JSON.stringify({attempts:30,goals:5,count:2}));
  const base=.18,body=1,foot='right',tech=6,t={x:.8,y:.82},s={dist:22,angle:0,wall:0,wallSize:4,power:.72,curve:.20};
  const before=mechanics.factors(base,body,foot,t,s,0,tech).p,calibrated=ref(base,before,20,3);
  assert.equal(calibrated,ref(base,before,20,3));

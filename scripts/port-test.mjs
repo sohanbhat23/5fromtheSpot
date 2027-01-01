@@ -3,7 +3,7 @@ import {createAuth} from '../server/auth.mjs';
 import {createDB} from '../server/db.mjs';
 let calls=[];
 const person={id:'1350113f-4423-4e0a-8f1f-ea3bc33cce29',email:'test@example.invalid',email_confirmed_at:'2026-12-31'};
-const auth=createAuth({url:'https://example.invalid',key:'fixture-key',fetcher:async(url,args)=>{calls.push([url.pathname,args]);if(url.pathname.endsWith('/user'))return Response.json(person);return Response.json({user:person,access_token:'fixture-access',refresh_token:'fixture-refresh',expires_in:3600})}});
+const auth=createAuth({url:'https://example.invalid',key:'fixture-key',limiter:async()=>0,fetcher:async(url,args)=>{calls.push([url.pathname,args]);if(url.pathname.endsWith('/user'))return Response.json(person);return Response.json({user:person,access_token:'fixture-access',refresh_token:'fixture-refresh',expires_in:3600})}});
 const req=(data,origin='https://game.invalid')=>new Request('https://game.invalid/api/auth/verify',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(data)});
 assert.equal((await auth.handle(req({email:person.email,token:'123456'},'https://attacker.invalid'),'verify')).status,403);assert.equal(calls.length,0);
 const resp=await auth.handle(req({email:person.email,token:'123456'}),'verify');assert.equal(resp.status,200);const cookies=resp.headers.getSetCookie();assert.equal(cookies.length,2);assert(cookies.every(x=>x.includes('HttpOnly')&&x.includes('Secure')&&x.includes('SameSite=Lax')));assert(!(await resp.text()).includes('fixture-access'));
