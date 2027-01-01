@@ -1,0 +1,101 @@
+const {chromium}=require('playwright');const assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process');
+const http=require('node:http');
+const temp=fs.mkdtempSync(path.join(os.tmpdir(),'five-video-test-'));
+function fixtures(){
+  const w=320,h=180,frames=[];
+  for(let i=0;i<31;i++){
+    const b=Buffer.alloc(w*h*3);const cx=40+7*i,cy=130-3*i;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const k=(y*w+x)*3,ball=(x-cx)**2+(y-cy)**2<=25;
+      b[k]=ball?240:20;b[k+1]=ball?240:100;b[k+2]=ball?240:35;
+    }
+    frames.push(b);
+  }
+  const r=spawnSync('ffmpeg',['-v','error','-y','-f','rawvideo','-pixel_format','rgb24','-video_size','320x180','-framerate','30','-i','pipe:0','-c:v','libvpx','-crf','8','-b:v','0',path.join(temp,'kick.webm')],{input:Buffer.concat(frames),timeout:20000});
+  assert.equal(r.status,0,r.stderr?.toString());fs.writeFileSync(path.join(temp,'bad.mp4'),'not a video');
+}
+fixtures();
+(async()=>{
+const {default:worker}=await import('../dist/server/index.js');
+const headers=Object.fromEntries(require('../vercel.json').headers[0].headers.map(h=>[h.key,h.value]));
+const assetTypes={'.onnx':'application/octet-stream','.mjs':'text/javascript','.wasm':'application/wasm'};
+const server=http.createServer(async(req,res)=>{
+ try{
+  const url=new URL(req.url,'http://127.0.0.1');
+  if(req.method!=='GET'||url.pathname.startsWith('/api/')){
+   res.writeHead(503,{...headers,'Content-Type':'application/json'});res.end('{"error":"offline test"}');return;
+  }
+  if(url.pathname.startsWith('/vision-assets/')){
+   const name=path.basename(url.pathname),type=assetTypes[path.extname(name)];
+   if(!type){res.writeHead(404);res.end();return}
+   res.writeHead(200,{...headers,'Content-Type':type});res.end(fs.readFileSync(path.join(__dirname,'../public/vision-assets',name)));return;
+  }
+  const response=await worker.fetch(new Request(base+req.url));
+  res.writeHead(response.status,{...Object.fromEntries(response.headers),...headers});res.end(Buffer.from(await response.arrayBuffer()));
+ }catch(e){res.writeHead(500);res.end(String(e))}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));server.unref();
+const base='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+const report=[];
+for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024]]){
+ const context=await browser.newContext({viewport:{width,height},isMobile:width<=430,hasTouch:width<=430,deviceScaleFactor:1,reducedMotion:'reduce'});
+ const page=await context.newPage(); const errors=[];page.on('pageerror',e=>errors.push(e.message));await context.route('**/*',async r=>{
+  const url=new URL(r.request().url());
+  if(url.protocol==='blob:')return r.continue();
+  if(url.origin!==base)return r.abort();
+  return r.continue();
+ });await page.goto(base,{waitUntil:'domcontentloaded'});await page.locator('#startGame').click({timeout:15000});
+ await page.locator('#age').fill(width===320?'10':'22');await page.locator('#height').fill(width===320?'135':'178');await page.locator('#weight').fill(width===320?'30':'75');
+ if(width===390){
+  await page.locator('#measurementUnits').selectOption('imperial');assert.equal(await page.locator('#heightImperial').inputValue(),'70.1');assert.equal(await page.locator('#weightImperial').inputValue(),'165.3');
+  await page.locator('#measurementUnits').selectOption('metric');assert.equal(await page.locator('#height').inputValue(),'178');assert.equal(await page.locator('#weight').inputValue(),'75');
+  await page.locator('#measurementUnits').selectOption('imperial');
+ }
+
+ for(let i=0;i<3;i++)await page.locator('#customNext').click();
+ await page.locator('#hairChoices button').last().click();await page.locator('#skinColor').scrollIntoViewIfNeeded();
+ const head=await page.locator('#avatarPreview').boundingBox();
+ if(width<=430)assert(head.y>=-2&&head.y+head.height<=height,'head preview not visible '+JSON.stringify(head));
+ await page.locator('#customNext').click();
+ await page.locator('[data-palette=bootColor] button').last().scrollIntoViewIfNeeded();await page.locator('[data-palette=bootColor] button').last().click();
+ const kit=await page.locator('#avatarPreview').boundingBox();if(width<=430)assert(kit.y>=-2&&kit.y+kit.height<=height,'kit preview not visible '+JSON.stringify(kit));
+ await page.locator('#profileFinish').click();await page.locator('#confirmOpponent').click({timeout:15000});await page.locator('#tutorialSkip').click();await page.evaluate(()=>window.scrollTo(0,0));
+ const rects=await page.evaluate(()=>Object.fromEntries(['matchScore','pitch','power','curve','shoot'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return[id,[Math.round(r.top),Math.round(r.bottom)]]})));
+ if(width<=430)for(const id of ['matchScore','pitch','power','curve','shoot'])assert(rects[id][0]>=0&&rects[id][1]<=height,id+' outside viewport '+JSON.stringify(rects));
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);assert(!overflow,'overflow at '+width);
+ report.push({width,height,headPreview:head.y,kitPreview:kit.y,rects});
+ if(width===390){
+  await page.getByRole('checkbox',{name:'Quick play'}).check();
+  await page.getByRole('button',{name:'Lock setup',exact:true}).click();
+  assert(await page.locator('#wall').isDisabled());
+  for(let i=1;i<=5;i++){await page.getByRole('button',{name:'Take kick '+i,exact:true}).click();}
+  await page.getByRole('button',{name:'View results in Shot Lab'}).click();
+  assert.equal(await page.locator('#labKickResults table tbody tr').count(),5);
+ }
+ await page.locator('nav button[data-view=study]').click();
+ if(width===320){assert(await page.locator('#videoFile').isDisabled());await page.locator('nav button[data-view=progress]').click();assert(await page.locator('#accountSignIn').isHidden());}
+ if(width===390){
+  await page.locator('#videoFile').setInputFiles(path.join(temp,'bad.mp4'));
+  await page.waitForFunction(()=>document.getElementById('videoStatus').textContent.match(/Could not read|could not read|readable video|Unsupported video|not a supported video/),{},{timeout:10000});
+  await page.locator('#videoFile').setInputFiles(path.join(temp,'kick.webm'));await page.locator('#videoEditor').waitFor({state:'visible',timeout:10000});
+  await page.locator('#trackCanvas').scrollIntoViewIfNeeded();let box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*40/320,y:box.height*130/180}});
+  await page.locator('#videoScrub').evaluate(el=>{el.value='.9';el.dispatchEvent(new Event('input',{bubbles:true}))});
+  await page.waitForFunction(()=>!document.getElementById('trialVideo').seeking&&Math.abs(document.getElementById('trialVideo').currentTime-.9)<.05);
+  await page.locator('#trackCanvas').click({position:{x:box.width*225/320,y:box.height*51/180}});await page.locator('#trackBall').click();await page.locator('#trackReview').waitFor({state:'visible',timeout:90000});
+  const quality=await page.locator('#trackQuality').innerText();
+  await page.locator('#markEndpoint').click();box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*229/320,y:box.height*49/180}});
+  await page.locator('#trackBall').click();await page.locator('#trackReview').waitFor({state:'visible',timeout:90000});
+  await page.locator('#videoOutcome').selectOption('goal');await page.locator('#videoMeasureOptions summary').click();
+  await page.locator('#markGoal').click();await page.waitForFunction(()=>document.getElementById('markGoal').textContent==='Cancel goal marking');box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*210/320,y:box.height*15/180}});await page.locator('#trackCanvas').click({position:{x:box.width*305/320,y:box.height*100/180}});
+  await page.locator('#videoDistance').fill('20.1');await page.locator('#videoCrossing').check();
+  const metrics=await page.locator('#videoMetrics').innerText();assert(metrics.includes('Middle left'),metrics);assert(metrics.includes('80 km/h'),metrics);
+  await page.locator('#saveVideoTrial').click();assert((await page.locator('#reviewError').innerText()).includes('confirm'));
+  await page.locator('#videoVerify').check();await page.locator('#saveVideoTrial').click();assert(/shot saved/i.test(await page.locator('#videoStatus').innerText()));
+  assert(await page.locator('#videoEditor').isHidden());report.push({video:'decoded actual WebM, tracked, corrected, verified, saved',quality,metrics});
+ }
+ assert(!errors.length,errors.join('\n'));await context.close();
+}
+console.log(JSON.stringify(report,null,2));await browser.close();await new Promise(r=>server.close(r));fs.rmSync(temp,{recursive:true,force:true});
+})().catch(e=>{console.error(e);fs.rmSync(temp,{recursive:true,force:true});process.exit(1)});

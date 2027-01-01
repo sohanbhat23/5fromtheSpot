@@ -33,3 +33,7 @@ I'm a huge football fan, and I had a lot of fun turning this debate into a game.
 **Made by Sohan Bhattacharyya** · [X](https://x.com/sohanbhat2324) · [LinkedIn](https://www.linkedin.com/in/sohan-bhattacharyya/)
 
 For local development and hosting, see [Development and deployment](docs/DEPLOYMENT.md).
+
+## Experimental video research and mobile verification
+
+See [the offline vision prototype and independent validation plan](research/vision/README.md) and [the mobile test and physical-device checklist](research/mobile-qa.md). This research does not feed production inference. The browser-local YOLOX-assisted tracker is documented in [YOLO ball tracking](docs/yolo-ball-tracking.md).
