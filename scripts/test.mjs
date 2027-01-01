@@ -178,6 +178,30 @@ console.log('PASS: 45 international season files, hierarchical holdout, roster m
 
 vm.runInContext(fs.readFileSync('web/legends.js','utf8')+'\nthis.legends=LEGENDS;',specialist);assert.equal(specialist.legends.length,36);for(const p of specialist.legends){assert(p.record.fg<=p.record.fk&&p.record.plfg<=p.record.plfk&&p.record.pg<=p.record.pk);assert(Number.isFinite(specialist.details(p).preTrial));assert(!ids.includes(p.id))}assert(specialist.details(specialist.legends.find(p=>p.name==='David Beckham')).preTrial>specialist.details(specialist.legends.find(p=>p.name==='Peter Schmeichel')).preTrial);assert(!page.includes('id="dailyStart"'));assert(!page.includes('id="trialExport"'));console.log('PASS: 36 legends, career data integrity, distinct active roster, no CSV or daily fixture UI.');
 
+
+// Weekly form counts completed dates in a local Monday–Sunday week, not matches.
+{
+ const source=fs.readFileSync('web/study-challenges.js','utf8');
+ const weekly=vm.runInNewContext(source.slice(source.indexOf('function weeklyForm('),source.indexOf('function renderWeeklyForm('))+';weeklyForm');
+ const date=(y,m,d,h=12)=>new Date(y,m,d,h).toISOString();
+ const now=new Date(2026,11,31,18);
+ const matches=[{when:date(2026,11,27)},{when:date(2026,11,28)},{when:date(2026,11,28,16)},{when:date(2026,11,31)},{when:date(2027,0,1)},{when:'invalid'},{day:'2026-12-30'}];
+ const r=weekly(matches,now);
+ assert.equal(r.days,2);assert.equal(r.playedToday,true);assert.equal(r.complete,false);
+ matches.push({when:date(2026,11,30)});
+ assert.equal(weekly(matches,now).complete,true);
+ assert.equal(weekly(matches,new Date(2027,0,4)).days,0);
+ assert.equal(weekly(matches,new Date(2027,0,1,18)).days,3);
+ assert.equal((page.match(/id="winPct"/g)||[]).length,1);
+ assert(!page.includes('id="quickWin"')&&!page.includes('id="win"'));
+ const appSource=fs.readFileSync('web/app.js','utf8');
+ const clubInk=vm.runInNewContext(appSource.slice(appSource.indexOf('function clubAccentInk('),appSource.indexOf('function applyClub('))+';clubAccentInk');
+ const lum=c=>{const rgb=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]};
+ const palette=vm.runInNewContext(fs.readFileSync('web/stadiums.js','utf8')+';STADIUMS');
+ for(const p of Object.values(palette)){const color=clubInk(p[1],p[2]);for(const bg of ['#f6f3f5','#dcf0e8'])assert((lum(bg)+.05)/(lum(color)+.05)>=4.5,p[0]+' contrast');}
+ console.log('PASS: weekly form, unique win display and 4.5:1 club text contrast across all stadium palettes.');
+}
+
 // Test the complete logo timeline, including reduced motion and exact final artwork.
 assert(page.includes('class="header-mark" src="mark.webp"'));
 assert(page.includes('id="introExact" href="mark.webp"'));

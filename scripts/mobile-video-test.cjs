@@ -39,7 +39,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));server.unref();
 const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 const report=[];
-for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024]]){
+for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024],[1280,720],[1440,900]].filter(([w])=>!process.env.FIVE_QA_SIZES||process.env.FIVE_QA_SIZES.split(",").includes(String(w)))){
  const context=await browser.newContext({viewport:{width,height},isMobile:width<=430,hasTouch:width<=430,deviceScaleFactor:1,reducedMotion:'reduce'});
  const page=await context.newPage(); const errors=[];page.on('pageerror',e=>errors.push(e.message));await context.route('**/*',async r=>{
   const url=new URL(r.request().url());
@@ -61,11 +61,19 @@ for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024]]){
  await page.locator('#customNext').click();
  await page.locator('[data-palette=bootColor] button').last().scrollIntoViewIfNeeded();await page.locator('[data-palette=bootColor] button').last().click();
  const kit=await page.locator('#avatarPreview').boundingBox();if(width<=430)assert(kit.y>=-2&&kit.y+kit.height<=height,'kit preview not visible '+JSON.stringify(kit));
- await page.locator('#profileFinish').click();await page.locator('#confirmOpponent').click({timeout:15000});await page.locator('#tutorialSkip').click();await page.evaluate(()=>window.scrollTo(0,0));
+ await page.locator('#profileFinish').click();await page.evaluate(()=>window.scrollTo(0,0));
+ const cta=await page.locator('#confirmOpponent').boundingBox();
+ if(process.env.TRIAL_SCREENSHOTS&&width>=1280)await page.screenshot({path:process.env.TRIAL_SCREENSHOTS+'/opponent-'+width+'.png'});
+ if(width>=1280)assert(cta.y>=0&&cta.y+cta.height<=height,'Opponent CTA below fold '+JSON.stringify(cta));
+ assert.equal(await page.locator('#winPct').count(),1);
+ await page.locator('#confirmOpponent').click({timeout:15000});await page.locator('#tutorialSkip').click();await page.evaluate(()=>window.scrollTo(0,0));
  const rects=await page.evaluate(()=>Object.fromEntries(['matchScore','pitch','power','curve','shoot'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return[id,[Math.round(r.top),Math.round(r.bottom)]]})));
- if(width<=430)for(const id of ['matchScore','pitch','power','curve','shoot'])assert(rects[id][0]>=0&&rects[id][1]<=height,id+' outside viewport '+JSON.stringify(rects));
+ if(process.env.TRIAL_SCREENSHOTS&&width>=1280){await page.screenshot({path:process.env.TRIAL_SCREENSHOTS+'/play-'+width+'.png'});console.log(await page.evaluate(()=>Object.fromEntries(['header','#playPage .hero','.gamegrid .score','.arcade','.arcade .paneltop','.game-settings','.canvaswrap','.shot-primary','#shotResult','.actionrow'].map(sel=>{const r=document.querySelector(sel).getBoundingClientRect();return [sel,[Math.round(r.top),Math.round(r.bottom)]]}))));}
+ if(width<=430||width>=1280)for(const id of ['matchScore','pitch','power','curve','shoot'])assert(rects[id][0]>=0&&rects[id][1]<=height,id+' outside viewport '+JSON.stringify(rects));
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);assert(!overflow,'overflow at '+width);
- report.push({width,height,headPreview:head.y,kitPreview:kit.y,rects});
+ assert.equal(await page.locator('#quickWin,#win').count(),0,'duplicate win display');
+ assert((await page.locator('#liveOddsBar').getAttribute('aria-label')).includes('Win'));
+ report.push({width,height,headPreview:head.y,kitPreview:kit.y,opponentCTA:[Math.round(cta.y),Math.round(cta.y+cta.height)],rects});
  if(width===390){
   await page.getByRole('checkbox',{name:'Quick play'}).check();
   await page.getByRole('button',{name:'Lock setup',exact:true}).click();
@@ -73,6 +81,9 @@ for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024]]){
   for(let i=1;i<=5;i++){await page.getByRole('button',{name:'Take kick '+i,exact:true}).click();}
   await page.getByRole('button',{name:'View results in Shot Lab'}).click();
   assert.equal(await page.locator('#labKickResults table tbody tr').count(),5);
+  await page.locator('nav button[data-view=challenges]').click();
+  assert.equal(await page.locator('#weeklyCount').innerText(),'1 / 3 days');
+  assert.equal(await page.locator('#weeklyProgress').evaluate(el=>el.value),1);
  }
  await page.locator('nav button[data-view=study]').click();await page.evaluate(()=>window.scrollTo(0,0));
  assert(await page.locator('#trialApply').isHidden());assert(await page.locator('#trialClear').isHidden());
