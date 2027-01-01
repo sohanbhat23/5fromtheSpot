@@ -66,6 +66,14 @@ console.log('PASS: all roster positions, multi-position labels, and placeholder 
  vm.runInContext(app.slice(app.indexOf("let labMode='overview'"),app.indexOf("$('labOverviewTab').addEventListener"))+';this.switchView=setLabMode;',panelCtx);
  panelCtx.switchView('results');assert(panels.labResult.hidden&&!panels.labOverview.hidden&&panels.labViewSwitch.hidden);
  panelCtx.done=true;panelCtx.switchView('results');assert(!panels.labResult.hidden&&panels.labOverview.hidden&&!panels.labViewSwitch.hidden);panelCtx.switchView('overview');assert(panels.labResult.hidden&&!panels.labOverview.hidden);
+ // The special compact pitch rules must remain exclusively inside phone-sized
+ // touch media queries; a narrow mouse-driven desktop must use the base layout.
+ const phoneCSS=css.slice(css.indexOf('/* Compact gameplay is for phone-sized'),css.indexOf('/* Creator links retain'));
+ assert.match(phoneCSS,/@media \(max-width:600px\) and \(hover:none\) and \(pointer:coarse\)\s*\{/);
+ assert.match(phoneCSS,/\.arcade \.canvaswrap canvas\{[^}]*max-width:55\.5svh/);
+ assert.match(phoneCSS,/@media \(max-width:600px\) and \(hover:none\) and \(pointer:coarse\) and \(max-height:680px\)\{[^}]*max-width:50\.4svh/);
+ assert.equal((css.match(/@media \(max-width:600px\) and \(hover:none\) and \(pointer:coarse\) and \(max-height:680px\)/g)||[]).length,2);
+ console.log('PASS: phone-only compact pitch and short-phone navigation media gates.');
  console.log('PASS: cross-club player search, accented names, initials, typos, exact roster names, two-family fonts and compact Shot Lab views.');
 }
 
