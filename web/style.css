@@ -314,3 +314,13 @@ body:not(.on-start) .navitem{min-height:44px}
  .arcade .canvaswrap canvas{max-width:50.4svh}
  body[data-view=play] header .header-end{display:none}
 }
+
+/* Creator links retain the existing visual identity. */
+.header-logo-link,.intro-mark{display:block;text-decoration:none}
+.header-logo-link{flex:none}
+.on-start .header-logo-link{display:none}
+.creator-credit{text-decoration:none}
+.creator-credit:hover,.brand:hover{color:#14d8dc}
+.header-logo-link:focus-visible,.intro-mark:focus-visible,.creator-credit:focus-visible,.brand:focus-visible{outline:2px solid #14d8dc;outline-offset:4px}
+.method-creator{margin:12px 0;color:var(--muted);font-size:14px}
+.method-creator a{color:inherit;text-decoration:underline;text-underline-offset:3px}
