@@ -61,8 +61,14 @@ function trialCounts(s){return {attempts:s.attempts??s.shots?.length??0,goals:s.
 const PRACTICE_SETUP_LABELS={casual:'Casual', 'small-goal':'Small goal','empty-goal':'Empty full-size goal',keeper:'With keeper','no-goal':'No goal',reference:'Match-style'};
 function practiceSetupLabel(record){return PRACTICE_SETUP_LABELS[record.setup]||(record.standard===false?'Casual':'Match-style')}
 function renderTrials(){
- const sessions=roadmap.trials;tableFrom($('trialHistory'),['Date','Setup','Attempts','Goals','Conversion'],sessions.map(s=>{const c=trialCounts(s);return [s.date,practiceSetupLabel(s),c.attempts,c.goals,pct(c.goals/c.attempts)]}),'No sessions yet.');
- $('trialApply').disabled=!sessions.some(s=>s.standard!==false&&JSON.stringify(s.profile)===JSON.stringify(trialProfile()))||(matchLocked&&!done);$('trialClear').disabled=!sessions.length;
+ const sessions=roadmap.trials, videos=roadmap.videos||[];
+ // A reference video already has its own video row; never count it twice.
+ const videoIds=new Set(videos.map(v=>v.id));
+ const rows=[...sessions.filter(s=>s.source!=='video'||!videoIds.has(s.id)).map(s=>{const c=trialCounts(s);return [s.date,practiceSetupLabel(s),c.goals+'/'+c.attempts+' · '+pct(c.goals/c.attempts)]}),...videos.map(v=>[v.date,({ 'free-kick':'Free kick',penalty:'Penalty',shooting:'Shooting drill'})[v.type]||'Video',({goal:'Goal',save:'On target',wall:'Blocked',miss:'Off target',unscored:'Unscored'})[v.outcome]||'Unscored'])].reverse().sort((a,b)=>String(b[0]||'').localeCompare(String(a[0]||'')));
+ tableFrom($('trialHistory'),['Date','Practice','Result'],rows,'No practice logged yet.');
+ const apply=$('trialApply');apply.disabled=!sessions.some(s=>s.standard!==false&&JSON.stringify(s.profile)===JSON.stringify(trialProfile()))||(matchLocked&&!done);apply.hidden=apply.disabled;
+ $('trialClear').disabled=!sessions.length;$('trialClear').hidden=!sessions.length;
+ $('trialLogHelp').hidden=!rows.length;$('trialProgress').hidden=!rows.length;
 }
 function matchingTrialTotals(sessions,profile,limit=1000){let attempts=0,goals=0,count=0;for(const session of [...sessions].reverse()){if(session.standard===false||JSON.stringify(session.profile)!==JSON.stringify(profile))continue;const c=trialCounts(session);if(attempts+c.attempts>limit)break;attempts+=c.attempts;goals+=c.goals;count++}return {attempts,goals,count}}
 function calculateReferenceTrial(profile,attempts,goals){const prior=userPrior(),tech=num('technique',5),body=userBody(),s={dist:22,angle:0,wall:0,wallSize:4,power:.72,curve:.20},t={x:.8,y:.82};const before=factors(prior,body,foot,t,s,0,tech).p,base=referenceCalibration(prior,before,attempts,goals),after=factors(base,body,foot,t,s,0,tech).p;return {profile:JSON.stringify(profile),attempts,goals,base,before,after}}
@@ -70,34 +76,34 @@ function restoreReferenceTrial(){const attempts=num('attempts'),goals=num('goals
 function recoverLegacyCalibration(){const profile=trialProfile(),a=num('attempts'),g=num('goals'),total=matchingTrialTotals(roadmap.trials,profile);if((total.attempts===a&&total.goals===g)||roadmap.trials.some(s=>s.standard!==false&&JSON.stringify(s.profile)===JSON.stringify(profile)&&trialCounts(s).attempts===a&&trialCounts(s).goals===g))restoreReferenceTrial()}
 function applyTrial(session){
  if(!session||session.standard===false||matchLocked&&!done)return;
- if(JSON.stringify(trialProfile())!==JSON.stringify(session.profile)){$('trialStatus').textContent='Different player profile. Restore it or enter a new session.';return}
+ if(JSON.stringify(trialProfile())!==JSON.stringify(session.profile)){$('trialStatus').textContent='Use the same player profile, or log a new session.';return}
  const c=trialCounts(session);if(c.attempts<1)return;
  trialCalibration=calculateReferenceTrial(trialProfile(),c.attempts,c.goals);
  const {before,after}=trialCalibration;$('calibrate').checked=true;$('attempts').value=c.attempts;$('goals').value=c.goals;
- $('trialComparison').hidden=false;$('trialComparison').innerHTML='<h3>Your updated prediction</h3><div class="trial-rates"><div><span>Before trial</span><strong>'+pct(before)+'</strong></div><div><span>After trial</span><strong>'+pct(after)+'</strong></div><div><span>Observed</span><strong>'+pct(c.goals/c.attempts)+'</strong></div></div><p>22-yard goal chance using '+c.attempts+' recorded attempts + 10 prior-equivalent attempts.</p>';
- $('trialRetry').hidden=false;$('trialStatus').textContent='Saved locally. Choose an opponent to test your new odds.';if(typeof saveProfile==='function')saveProfile();if(typeof queueAccountAutosave==='function')queueAccountAutosave();update();
+ $('trialComparison').hidden=false;$('trialComparison').innerHTML='<h3>Your updated prediction</h3><div class="trial-rates"><div><span>Before</span><strong>'+pct(before)+'</strong></div><div><span>After</span><strong>'+pct(after)+'</strong></div><div><span>Real goal rate</span><strong>'+pct(c.goals/c.attempts)+'</strong></div></div><p>22-yard goal chance using '+c.attempts+' recorded kicks, with a 10-kick starting estimate for balance.</p>';
+ $('trialRetry').hidden=false;$('trialStatus').textContent='Odds updated. Try another opponent.';if(typeof saveProfile==='function')saveProfile();if(typeof queueAccountAutosave==='function')queueAccountAutosave();update();
 }
 function applyMatchingTrials(session){if(!session||session.standard===false)return;if(JSON.stringify(session.profile)!==JSON.stringify(trialProfile()))return applyTrial(session);const c=matchingTrialTotals(roadmap.trials,trialProfile());if(c.attempts)applyTrial({...c,profile:trialProfile()});}
 function updateTrialSetup(){
  const standard=$('trialSetup').value==='reference';
  $('trialSetupNote').hidden=!standard;$('trialConsentLabel').hidden=!standard;$('trialConsent').checked=false;
- $('trialBegin').textContent=standard?'Save and calibrate my player':'Save practice';
+ $('trialBegin').textContent=standard?'Save & update odds':'Save practice';
 }
 $('trialSetup').addEventListener('change',updateTrialSetup);
 $('trialBegin').addEventListener('click',()=>{
  let a=num('trialAttempts',0),g=num('trialGoals',-1);
- if(!Number.isInteger(a)||!Number.isInteger(g)||a<1||a>1000||g<0||g>a){$('trialStatus').textContent='Enter whole numbers: 1–1,000 attempts; goals cannot exceed attempts.';return}
+ if(!Number.isInteger(a)||!Number.isInteger(g)||a<1||a>1000||g<0||g>a){$('trialStatus').textContent='Enter 1–1,000 kicks. Goals cannot exceed kicks.';return}
  const setup=$('trialSetup').value,standard=setup==='reference';
- if(standard&&!$('trialConsent').checked){$('trialStatus').textContent='Confirm the reference trial conditions.';return}
+ if(standard&&!$('trialConsent').checked){$('trialStatus').textContent='Confirm the match-style setup.';return}
  if(matchLocked&&!done)return;
  const session={id:makeId(),date:dailyKey(),profile:trialProfile(),attempts:a,goals:g,standard,setup};
  roadmap.trials.push(session);if(roadmap.trials.length>1000)roadmap.trials.shift();const saved=saveRoadmap();renderTrials();
- if(standard)applyMatchingTrials(session);else{$('trialStatus').textContent='Practice logged in My Progress.';if(typeof queueAccountAutosave==='function')queueAccountAutosave()}
- if(!saved)$('trialStatus').textContent='Storage unavailable. This session is recorded for this visit only.';
+ if(standard)applyMatchingTrials(session);else{$('trialStatus').textContent='Practice saved.';if(typeof queueAccountAutosave==='function')queueAccountAutosave()}
+ if(!saved)$('trialStatus').textContent='Storage unavailable. Saved for this visit only.';
 });
-$('trialApply').addEventListener('click',()=>applyMatchingTrials([...roadmap.trials].reverse().find(s=>s.standard!==false&&JSON.stringify(s.profile)===JSON.stringify(trialProfile()))));
+$('trialApply').addEventListener('click',()=>{applyMatchingTrials([...roadmap.trials].reverse().find(s=>s.standard!==false&&JSON.stringify(s.profile)===JSON.stringify(trialProfile())));$('trialLogStatus').textContent='Odds updated.'});
 $('trialRetry').addEventListener('click',()=>{activeChallenge=null;if(done)resetMatch();opponentConfirmed=false;showView('opponent')});
-$('trialClear').addEventListener('click',()=>{if(confirm('Delete all local real-world trial records?')){roadmap.trials=[];roadmap.participant=null;trialCalibration=null;$('calibrate').checked=false;saveRoadmap();if(typeof saveProfile==='function')saveProfile();renderTrials();$('trialComparison').hidden=true;$('trialRetry').hidden=true;$('trialStatus').textContent='Trial records deleted.';update()}});
+$('trialClear').addEventListener('click',()=>{if(confirm('Clear local practice sessions and reset match-style calibration? Video history stays.')){roadmap.trials=[];roadmap.participant=null;trialCalibration=null;$('calibrate').checked=false;saveRoadmap();if(typeof saveProfile==='function')saveProfile();renderTrials();$('trialComparison').hidden=true;$('trialRetry').hidden=true;$('trialLogStatus').textContent='Sessions cleared.';update()}});
 document.querySelectorAll('[data-view="challenges"]').forEach(b=>b.addEventListener('click',renderChallenges));document.querySelectorAll('[data-view="study"]').forEach(b=>b.addEventListener('click',renderTrials));
 const international=INTERNATIONAL_FK;
 $('internationalValidation').innerHTML='<div class="model-summary"><div><strong>'+international.shots.toLocaleString()+'</strong><span>International shot records</span></div><div><strong>'+international.fk.toLocaleString()+'</strong><span>Direct free kicks</span></div><div><strong>'+international.test.toLocaleString()+'</strong><span>Held-out kicks</span></div></div><p>5 leagues · 45 season files · '+international.matches.toLocaleString()+' matches · '+Object.keys(international.players).length+' uniquely matched active-roster players with FK attempts. 2025/26 log loss: '+international.hierarchical.logLoss.toFixed(5)+' hierarchical, '+international.geometry.logLoss.toFixed(5)+' geometry only, '+international.baseline.logLoss.toFixed(5)+' training mean. Brier: '+international.hierarchical.brier.toFixed(5)+' hierarchical, '+international.geometry.brier.toFixed(5)+' geometry only. Selected prior precision: '+international.precision+'. Source: <a href="https://www.xgtables.io/understat-data/" target="_blank" rel="noopener">Understat archive via xGTables</a>.</p>';

@@ -456,3 +456,119 @@ code,pre,kbd,samp{font-family:var(--body)}
  #analysis .league-row{padding:3px 0}
 }
 @media(max-width:600px){.lab-view-switch{width:100%}.lab-view-switch button{flex:1}}
+
+/* Trials: a compact training log and a focused clip workspace. */
+.trials-page{max-width:1040px}
+.trials-page [hidden]{display:none!important}
+.trials-page>.paneltop{margin-bottom:18px;padding-bottom:14px}
+.trials-page h3{margin:0 0 8px;line-height:1.15}
+.trials-page .note{margin:6px 0;font-size:13px;line-height:1.45}
+.trials-page .note:empty,.trials-page [role=status]:empty{display:none}
+.trials-page .film-steps{margin:10px 0 0;gap:20px}
+.trials-page .film-steps p{margin:4px 0 0;font-size:14px;line-height:1.4}
+.trials-page .film-scene{margin-bottom:8px}
+.trials-page .video-studio{border:0;padding:0;margin:20px 0 18px}
+.trials-page .video-upload{padding:14px 16px;gap:12px;grid-template-columns:minmax(0,1fr) minmax(0,2fr);background:#e8e0ec;align-items:center}
+.trials-page .drill-label{display:grid;gap:5px;font-weight:600}
+.trials-page select,.trials-page input:not([type=checkbox]):not([type=range]):not([type=file]){min-width:0;min-height:44px;width:100%;font-size:15px}
+.trials-page .video-drop{position:relative;gap:4px;padding:12px 14px;border:1px dashed #745d7c;background:#f8f4f8;min-width:0}
+.trials-page .video-drop strong{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--ink);font-size:16px}
+.trials-page .video-drop strong span{font-size:20px;line-height:1;color:#007a80}
+.trials-page .video-drop>span{font-size:12px;color:var(--muted);line-height:1.35}
+.trials-page .video-drop input{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;opacity:0;cursor:pointer}
+.trials-page .video-drop:focus-within{outline:2px solid #008e91;outline-offset:2px}
+.trials-page .video-drop:has(input:disabled){opacity:.65;cursor:default}
+.trials-page .video-drop:not(:has(input:disabled)):hover{border-color:#008d91;background:#e5f4f4}
+.trials-page .video-upload .note{margin:0;font-size:12px}
+.trials-page #videoStatus:not(:empty){padding:8px 10px;background:#e5efee;color:var(--ink);margin-top:8px}
+.trials-page #videoEditor{scroll-margin-top:142px}
+.trials-page .clip-workspace{margin-top:0;max-width:880px}
+.trials-page .clip-header{margin-bottom:8px}
+.trials-page .clip-steps{margin-bottom:10px}
+.trials-page .clip-instruction{scroll-margin-top:142px}
+.trials-page .clip-transport button,.trials-page .clip-corrections button{min-height:44px}
+.trials-page .clip-actions{margin:8px 0}
+.trials-page .clip-review{padding-top:12px;margin-top:12px;border-top:1px solid var(--border)}
+.trials-page .clip-review h3{margin-bottom:4px}
+.trials-page .clip-review-head .note{margin:0 0 6px}
+.trials-page .clip-outcome{margin:12px 0;gap:10px}
+.trials-page .clip-outcome label,.trials-page .video-fields label,.trials-page .trial-manual label{display:grid;gap:5px;font-weight:600}
+.trials-page .video-measure-options{margin:10px 0;padding:0;border-block:1px solid var(--border)}
+.trials-page .video-measure-options summary{padding:12px 0;min-height:44px}
+.trials-page .video-measure-options[open]{padding-bottom:10px}
+.trials-page .video-fields{grid-template-columns:minmax(0,1fr);max-width:340px}
+.trials-page #videoMetrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.trials-page #videoMetrics strong{font-size:clamp(20px,5vw,32px);overflow-wrap:anywhere}
+.trials-page #videoMetrics small{font-size:12px;line-height:1.3;display:block;color:var(--muted)}
+.trials-page .check{display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.45;font-weight:500;margin:9px 0;min-height:32px}
+.trials-page .check input{flex:0 0 18px;width:18px;height:18px;margin:0;accent-color:#007c82}
+.trials-page .trial-save{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
+.trials-page .trial-save .check{margin:0;align-items:center}
+.trials-page #saveVideoTrial{min-height:44px;margin:0;padding:10px 24px;text-align:center}
+.trials-page #reviewError{grid-column:1/-1;color:#90374f}
+.trials-page .trial-extras{display:grid;gap:12px}
+.trials-page .trial-disclosure{border:none;border-block:1px solid var(--border);margin:0;padding:0}
+.trials-page .trial-disclosure summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 0;min-height:46px;color:var(--ink);font-weight:700;font-size:15px}
+.trials-page .trial-disclosure summary::-webkit-details-marker{display:none}
+.trials-page .trial-disclosure summary::after{content:"+";margin-left:auto;font:700 24px/1 var(--pixel);color:#007a80}
+.trials-page .trial-disclosure[open] summary::after{content:"−"}
+.trials-page .trial-disclosure summary small{font-size:12px;color:var(--muted);font-weight:500}
+.trials-page .trial-disclosure-body{max-width:620px;padding:0 0 14px}
+.trials-page .trial-disclosure-body>p{margin:4px 0 10px}
+.trials-page .trial-disclosure-body>label:not(.check){display:grid;gap:5px;max-width:420px;font-weight:600}
+.trials-page .trial-manual{margin:12px 0;gap:12px;max-width:420px}
+.trials-page .trial-manual input{font-size:18px!important}
+.trials-page #trialBegin,.trials-page #researchStart,.trials-page #researchFinish,.trials-page #researchSignIn{min-height:44px;text-align:center}
+.trials-page .research-steps{margin:8px 0 12px;padding-left:20px;font-size:14px;line-height:1.5;color:var(--ink)}
+.trials-page .research-steps li+li{margin-top:4px}
+.trials-page #researchStatus{font-size:13px;margin:10px 0;color:var(--muted)}
+.trials-page .trial-log{min-width:0;padding:2px 0 8px}
+.trials-page .trial-log-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.trials-page .trial-log-head h3{font-size:19px;margin:0}
+.trials-page .trial-log-head button,.trials-page #trialProgress{font-size:12px;min-height:44px;padding:8px 0}
+.trials-page .trial-log-head button{color:#64455f}
+.trials-page #trialHistory>p{margin:6px 0 0;font-size:14px}
+.trials-page #trialHistory table{min-width:0;table-layout:fixed;margin:4px 0}
+.trials-page #trialHistory th,.trials-page #trialHistory td{white-space:normal;overflow-wrap:anywhere;min-width:0;text-align:left;padding:8px 4px;font-size:13px}
+.trials-page #trialHistory th:first-child{width:29%}
+.trials-page #trialHistory th:last-child,.trials-page #trialHistory td:last-child{text-align:right;width:34%;font-weight:700}
+.trials-page .trial-outcomes{margin:6px 0;gap:8px}
+.trials-page .trial-outcomes:not(:has(button:not([hidden]))){display:none}
+.trials-page .trial-outcomes button{min-height:44px;flex:0 1 auto;min-width:0;white-space:normal}
+.trials-page .trial-comparison{margin:10px 0 0;padding-top:12px}
+.trials-page .trial-comparison h3{font-size:17px}
+.trials-page .trial-comparison p{margin:6px 0;font-size:13px}
+.trials-page .trial-rates{grid-template-columns:repeat(3,minmax(0,1fr))}
+.trials-page .trial-rates strong{font-size:clamp(20px,5vw,30px)}
+.trials-page .trial-rates span{font-size:12px}
+@media(max-width:600px){
+ .trials-page>.paneltop{margin-bottom:12px;padding-bottom:10px}
+ .trials-page>.paneltop h2{font-size:clamp(30px,8.6vw,43px);letter-spacing:-.8px}
+ .trials-page #videoIntro{font-size:19px}
+ .trials-page .film-steps{grid-template-columns:1fr;gap:9px;margin-top:8px}
+ .trials-page .film-steps>div{display:grid;grid-template-columns:108px minmax(0,1fr);gap:3px 10px;align-items:center}
+ .trials-page .film-steps .film-scene{grid-row:1/3;margin:0}
+ .trials-page .film-steps strong{font-size:14px;align-self:end}
+ .trials-page .film-steps p{margin:0;font-size:12px;align-self:start}
+ .trials-page .video-studio{margin:14px 0 12px}
+ .trials-page .video-upload{grid-template-columns:1fr;padding:10px;gap:8px}
+ .trials-page .drill-label{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
+ .trials-page .video-drop{padding:10px 12px}
+ .trials-page .video-upload .note{font-size:11px;line-height:1.35}
+ .trials-page .clip-header .note{font-size:12px}
+ .trials-page .clip-steps li{padding:8px 3px;font-size:13px}
+ .trials-page .clip-instruction{margin-bottom:6px}
+ .trials-page .clip-timeline{padding-top:7px}
+ .trials-page .clip-timeline input[type=range]{margin:4px 0;min-height:30px}
+ .trials-page .clip-outcome{grid-template-columns:1fr;gap:8px}
+ .trials-page .clip-outcome label{font-size:13px}
+ .trials-page .clip-corrections button{padding:8px 5px;font-size:13px}
+ .trials-page .trial-save{grid-template-columns:1fr;gap:6px;padding-top:8px}
+ .trials-page .trial-save .check{min-height:44px}
+ .trials-page #saveVideoTrial{width:100%}
+ .trials-page .trial-outcomes button,.trials-page #trialBegin,.trials-page #researchStart,.trials-page #researchFinish{width:100%}
+ .trials-page .trial-log-head h3{font-size:18px}
+ .trials-page #trialHistory th,.trials-page #trialHistory td{font-size:12px}
+ .trials-page #trialHistory th:first-child{width:30%}
+ .trials-page .trial-extras{gap:8px}
+}

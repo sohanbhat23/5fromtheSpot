@@ -146,7 +146,7 @@ const file={name:'fixture.MOV',type:'video/quicktime',size:bytes.length,slice:(a
 $('videoFile').files=[file];await $('videoFile').emit('change');
 // The selection handler starts asynchronously; let validation resolve.
 await new Promise(r=>setTimeout(r,0));await clip.emit('loadeddata');
-assert(!$('videoEditor').hidden&&$('videoUpload').hidden&&$('videoInstructions').hidden);
+assert(!$('videoEditor').hidden&&$('videoUpload').hidden&&$('videoInstructions').hidden&&$('trialExtras').hidden);
 assert.equal($('clipStageTitle').textContent,'Find the kick');
 assert($('trackBall').hidden);
 // Zoom's first tap selects the crop; the second maps back to raw pixels.
@@ -167,7 +167,7 @@ const mid=point(.2);await $('trackCanvas').emit('pointerdown',{clientX:mid.x,cli
 assert.equal($('trackBall').textContent,'Retrace shot');await $('trackBall').emit('click');assert(!$('trackReview').hidden);
 $('videoOutcome').value='goal';await $('videoOutcome').emit('change');
 assert(!$('videoMeasureOptions').hidden);$('videoVerify').checked=true;await $('saveVideoTrial').emit('click');
-assert.equal(roadmap.videos.length,1);assert.equal(roadmap.videos[0].setup,'casual');assert.equal(roadmap.videos[0].speed,null);assert.equal(roadmap.videos[0].zone,null);assert.equal(calibrated,0);assert.equal(saved,1);assert.equal(revoked,1);assert($('videoEditor').hidden&&!$('videoUpload').hidden);
+assert.equal(roadmap.videos.length,1);assert.equal(roadmap.videos[0].setup,'casual');assert.equal(roadmap.videos[0].speed,null);assert.equal(roadmap.videos[0].zone,null);assert.equal(calibrated,0);assert.equal(saved,1);assert.equal(revoked,1);assert($('videoEditor').hidden&&!$('videoUpload').hidden&&!$('trialExtras').hidden);
 // A clip with no visible goal can still be tracked and saved without
 // inventing a miss or feeding the match calibration.
 clip.currentTime=0;$('videoFile').files=[file];await $('videoFile').emit('change');

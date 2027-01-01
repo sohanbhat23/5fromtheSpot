@@ -74,17 +74,31 @@ for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024]]){
   await page.getByRole('button',{name:'View results in Shot Lab'}).click();
   assert.equal(await page.locator('#labKickResults table tbody tr').count(),5);
  }
- await page.locator('nav button[data-view=study]').click();
+ await page.locator('nav button[data-view=study]').click();await page.evaluate(()=>window.scrollTo(0,0));
+ assert(await page.locator('#trialApply').isHidden());assert(await page.locator('#trialClear').isHidden());
+ assert(await page.locator('#researchPanel').evaluate(el=>!el.open));
+ assert(!(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)),'Trials overflow at '+width);
+ if(process.env.TRIAL_SCREENSHOTS&&width===390)await page.screenshot({path:process.env.TRIAL_SCREENSHOTS+'/trials-phone.png',fullPage:true});
+ if(width===430){
+  await page.locator('#manualTrial summary').click();
+  await page.locator('#trialAttempts').fill('20');await page.locator('#trialGoals').fill('3');await page.locator('#trialBegin').click();
+  assert.equal(await page.locator('#trialHistory tbody tr').count(),1);assert((await page.locator('#trialHistory').innerText()).includes('3/20'));
+  assert(await page.locator('#trialApply').isHidden());assert(await page.locator('#trialClear').isVisible());
+  assert(!(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)),'Practice log overflow');
+  await page.locator('#trialSetup').selectOption('reference');await page.locator('#trialBegin').click();assert.equal(await page.locator('#trialHistory tbody tr').count(),1);
+  await page.locator('#trialConsent').check();await page.locator('#trialBegin').click();assert.equal(await page.locator('#trialHistory tbody tr').count(),2);assert(await page.locator('#trialComparison').isVisible());
+ }
  if(width===320){assert(await page.locator('#videoFile').isDisabled());await page.locator('nav button[data-view=progress]').click();assert(await page.locator('#accountSignIn').isHidden());}
  if(width===390){
   await page.locator('#videoFile').setInputFiles(path.join(temp,'bad.mp4'));
   await page.waitForFunction(()=>document.getElementById('videoStatus').textContent.match(/Could not read|could not read|readable video|Unsupported video|not a supported video/),{},{timeout:10000});
-  await page.locator('#videoFile').setInputFiles(path.join(temp,'kick.webm'));await page.locator('#videoEditor').waitFor({state:'visible',timeout:10000});
+  await page.locator('#videoFile').setInputFiles(path.join(temp,'kick.webm'));await page.locator('#videoEditor').waitFor({state:'visible',timeout:10000});assert(await page.locator('#trialExtras').isHidden());
   await page.locator('#trackCanvas').scrollIntoViewIfNeeded();let box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*40/320,y:box.height*130/180}});
   await page.locator('#videoScrub').evaluate(el=>{el.value='.9';el.dispatchEvent(new Event('input',{bubbles:true}))});
   await page.waitForFunction(()=>!document.getElementById('trialVideo').seeking&&Math.abs(document.getElementById('trialVideo').currentTime-.9)<.05);
   await page.locator('#trackCanvas').click({position:{x:box.width*225/320,y:box.height*51/180}});await page.locator('#trackBall').click();await page.locator('#trackReview').waitFor({state:'visible',timeout:90000});
   const quality=await page.locator('#trackQuality').innerText();
+  if(process.env.TRIAL_SCREENSHOTS)await page.screenshot({path:process.env.TRIAL_SCREENSHOTS+'/trials-review-phone.png',fullPage:true});
   await page.locator('#markEndpoint').click();box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*229/320,y:box.height*49/180}});
   await page.locator('#trackBall').click();await page.locator('#trackReview').waitFor({state:'visible',timeout:90000});
   await page.locator('#videoOutcome').selectOption('goal');await page.locator('#videoMeasureOptions summary').click();
@@ -93,7 +107,7 @@ for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024]]){
   const metrics=await page.locator('#videoMetrics').innerText();assert(metrics.includes('Middle left'),metrics);assert(metrics.includes('80 km/h'),metrics);
   await page.locator('#saveVideoTrial').click();assert((await page.locator('#reviewError').innerText()).includes('confirm'));
   await page.locator('#videoVerify').check();await page.locator('#saveVideoTrial').click();assert(/shot saved/i.test(await page.locator('#videoStatus').innerText()));
-  assert(await page.locator('#videoEditor').isHidden());report.push({video:'decoded actual WebM, tracked, corrected, verified, saved',quality,metrics});
+  assert(await page.locator('#videoEditor').isHidden());assert(await page.locator('#trialExtras').isVisible());assert.equal(await page.locator('#trialHistory tbody tr').count(),1);assert((await page.locator('#trialHistory').innerText()).includes('Goal'));assert(await page.locator('#trialApply').isHidden());assert(await page.locator('#trialProgress').isVisible());report.push({video:'decoded actual WebM, tracked, corrected, verified, saved',quality,metrics});
  }
  assert(!errors.length,errors.join('\n'));await context.close();
 }
