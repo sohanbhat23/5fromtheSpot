@@ -342,6 +342,8 @@ console.log('PASS: guest account access, authenticated save/load, user separatio
  const ids=['progressAvatar','progressName','favoriteClub','progressGoalTotal','filmScene0','filmScene1','filmScene2'];for(const id of ids)assert(landing.includes('id="'+id+'"'));
  assert(fs.readFileSync('web/experience.js','utf8').includes("'favoriteClub'"));
  assert(progressSource.includes("drawKit(sprite)"));
+ assert(landing.indexOf('id="videoIntro"')<landing.indexOf('id="videoInstructions"'));
+ assert(landing.indexOf('id="filmScene2"')<landing.indexOf('id="videoUpload"'),"Animated filming guide must appear above the video picker.");
  console.log('PASS: 20 favorite club palettes + original colors meet contrast thresholds, shared 11-swatch kit palette, personalized progress and three avatar scenes.');
 }
 // Broaden server rejection tests, including account scope and invalid methods.
