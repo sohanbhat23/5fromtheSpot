@@ -1,5 +1,5 @@
 'use strict';
-// Browser-local template tracking. The user verifies the endpoint and outcome;
+// Browser-local YOLO-assisted template tracking. The user verifies the endpoint and outcome;
 // no model is trained on these clips, and no video bytes leave the device.
 function flightSpeed(distance,elapsed){return Number.isFinite(distance)&&Number.isFinite(elapsed)&&distance>=3&&distance<=45&&elapsed>=.08&&elapsed<=5?(distance/elapsed*3.6<=250?distance/elapsed*3.6:null):null}
 function goalZone(point,box){if(!point||!box||box.length!==2||![point,...box].every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)))return null;const [a,b]=box,w=b.x-a.x,h=b.y-a.y;if(w<15||h<10||point.x<a.x||point.x>b.x||point.y<a.y||point.y>b.y)return null;return ['Top','Middle','Bottom'][Math.min(2,Math.floor((point.y-a.y)/h*3))]+' '+['left','centre','right'][Math.min(2,Math.floor((point.x-a.x)/w*3))]}
@@ -156,6 +156,52 @@ function traceTimes(a,b){
  const count=Math.min(150,Math.max(2,Math.ceil((b.t-a.t)*30)));
  return Array.from({length:count-1},(_,i)=>a.t+(b.t-a.t)*(i+1)/count);
 }
+// A small anchor-guided crop keeps the ball large enough for the 416px
+// detector. Copy only this crop into the worker; retain the original frame
+// for the existing shape/motion tracker.
+function cropBallFrame(frame,guide,predicted){
+ const size=trackClamp(Math.ceil(Math.max(180,(guide.size||4)*8,Math.abs(guide.x-predicted.x)+120,Math.abs(guide.y-predicted.y)+120)),180,480);
+ const width=Math.min(size,frame.width),height=Math.min(size,frame.height);
+ const x=trackClamp(Math.round((guide.x+predicted.x)/2-width/2),0,frame.width-width),y=trackClamp(Math.round((guide.y+predicted.y)/2-height/2),0,frame.height-height);
+ const data=new Uint8ClampedArray(width*height*4);
+ for(let row=0;row<height;row++){const offset=((y+row)*frame.width+x)*4;data.set(frame.data.subarray(offset,offset+width*4),row*width*4)}
+ return {x,y,width,height,data};
+}
+function selectYoloBall(boxes,crop,guide,predicted){
+ const size=trackClamp(guide.size||4,1.5,64),range=trackClamp(Math.max(65,size*3,Math.hypot(guide.x-predicted.x,guide.y-predicted.y)+28),65,145);
+ const candidates=(Array.isArray(boxes)?boxes:[]).slice(0,8).flatMap(b=>{
+  if(!b||![b.x,b.y,b.w,b.h,b.score].every(Number.isFinite)||b.score<.25||b.score>1||b.x<0||b.y<0||b.x>=crop.width||b.y>=crop.height||b.w<=0||b.h<=0)return [];
+  const x=b.x+crop.x,y=b.y+crop.y,radius=Math.sqrt(b.w*b.h)/2,gap=Math.hypot(x-guide.x,y-guide.y),motionGap=Math.hypot(x-predicted.x,y-predicted.y);
+  if(radius<Math.max(1,size*.25)||radius>Math.max(8,size*3)||Math.min(gap,motionGap)>range||gap>range*1.4)return [];
+  return [{x,y,radius,confidence:b.score,rank:b.score-.25*gap/range-.15*motionGap/range-.12*Math.abs(Math.log(radius/size)),source:'yolo'}];
+ }).sort((a,b)=>b.rank-a.rank);
+ const best=candidates[0];if(!best)return null;
+ const alternate=candidates.find(p=>Math.hypot(p.x-best.x,p.y-best.y)>Math.max(9,best.radius*2));
+ if(alternate&&best.rank-alternate.rank<.09)return null;
+ return best;
+}
+function newBallDetector(){
+ if(typeof Worker!=='function')return null;
+ let worker;
+ try{worker=new Worker('/ball-detector-worker.js',{type:'module',name:'five-ball-detector'})}catch{return null}
+ let pending=null,next=0,closed=false;
+ function close(){if(closed)return;closed=true;worker.terminate();if(pending){clearTimeout(pending.timer);pending.resolve(null);pending=null}}
+ worker.onmessage=e=>{
+  if(!pending||e.data?.id!==pending.id)return;
+  const p=pending;pending=null;clearTimeout(p.timer);
+  if(e.data.error){p.resolve(null);close()}else p.resolve(e.data);
+ };
+ worker.onerror=close;worker.onmessageerror=close;
+ function request(payload,timeout,transfer=[]){
+  if(closed||pending)return Promise.resolve(null);
+  return new Promise(resolve=>{
+   const id=++next;pending={id,resolve,timer:setTimeout(close,timeout)};
+   try{worker.postMessage({...payload,id},transfer)}catch{close()}
+  });
+ }
+ return {async init(){return !!(await request({type:'init'},12000))?.ready},
+  async detect(crop){const r=await request({type:'detect',frame:crop},2200,[crop.data.buffer]);return r?.balls??null},close};
+}
 // Native file picker and desktop drop use one local decoder path. Never fetch
 // dragged URLs or interpret HTML/text; Photos must supply a real file.
 function bindVideoSelection(input,zone,canOpen,open,report){
@@ -184,7 +230,7 @@ function bindVideoSelection(input,zone,canOpen,open,report){
 }
 (()=>{
 const clip=$('trialVideo'),screen=$('trackCanvas'),ctx=screen.getContext('2d'),raw=document.createElement('canvas'),rctx=raw.getContext('2d',{willReadFrequently:true});
-let objectUrl=null,openTimer=null,epoch=0,anchors=[],goalBox=[],trace=[],mode='',stage='kick',busy=false,loaded=false,traceStats=null,zoomMode='',zoomRect=null;
+let objectUrl=null,openTimer=null,epoch=0,anchors=[],goalBox=[],trace=[],mode='',stage='kick',busy=false,loaded=false,traceStats=null,zoomMode='',zoomRect=null,detector=null;
 const vnote=t=>{$('trackHint').textContent=t};
 const start=()=>anchors[0];
 const finish=()=>anchors.length>=2?anchors.at(-1):null;
@@ -255,7 +301,7 @@ function updateStage(next,custom=''){
   kick:['Find the kick','Pause just after contact, when the ball is clear of your foot. Tap its center.'],
   finish:['Find the finish','Tap the ball near the goal, target or last clear frame.'],
   ready:['Ready to trace','Both points are marked. Trace the ball between them.'],
-  tracking:['Tracing your shot','Checking ball shape and motion between your marks.'],
+  tracking:['Tracing your shot','Following the ball between your marks.'],
   review:['Check the result','Review the path, choose the outcome and save.']
  };
  $('clipStageTitle').textContent=prompts[next][0];vnote(custom||prompts[next][1]);
@@ -290,6 +336,7 @@ function clearMarkers(){
  updateStage('kick');showVideoMetrics();
 }
 function resetClip(){
+ detector?.close();detector=null;
  clearTimeout(openTimer);openTimer=null;epoch++;busy=false;loaded=false;
  try{clip.pause();clip.removeAttribute('src');clip.load()}catch{}
  if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=null;
@@ -390,16 +437,24 @@ function reviewTrace(message=''){
  const detected=traceStats?.detected||0,total=traceStats?.total||0;
  const coverage=total?detected/total:0;
  $('trackQuality').textContent=message||(coverage>=.8?'Path traced in '+detected+' of '+total+' sampled frames. Check it.':coverage>0?'Tracked '+detected+' of '+total+' sampled frames. Gaps are uncertain; add a correction if needed.':'The ball was not reliably traced. Add a correction point, or save the verified outcome.');
+ if(!message&&traceStats?.yolo)$('trackQuality').textContent+=' Ball detector helped on '+traceStats.yolo+' frames.';
  updateStage('review');showVideoMetrics();drawClip();
 }
 $('trackBall').addEventListener('click',async()=>{
  if(!finish()||busy||stage!=='ready')return;
- stopPreview();const run=++epoch,deadline=performance.now()+35000;
- busy=true;mode='';trace=[];traceStats={detected:0,total:0};confirmChanged();updateStage('tracking');
+ stopPreview();const run=++epoch;
+ busy=true;mode='';trace=[];traceStats={detected:0,total:0,yolo:0,checked:0};confirmChanged();updateStage('tracking');
  let total=0;for(let j=1;j<anchors.length;j++)total+=traceTimes(anchors[j-1],anchors[j]).length;
  traceStats.total=total;$('trackProgress').max=Math.max(1,total);$('trackProgress').value=0;$('trackProgressText').textContent='Tracing 0 / '+total+' frames';
  let completed=0,problem='';
+ // Loading is delayed until a trace is requested. A failed/slow model does
+ // not prevent ordinary tracking, and no detector persists after this run.
+ const localDetector=newBallDetector();detector=localDetector;
+ let useYolo=false;
  try{
+  if(localDetector){$('trackProgressText').textContent='Loading ball detector…';useYolo=await localDetector.init();if(run!==epoch)return}
+  const deadline=performance.now()+35000,stride=Math.max(1,Math.ceil(total/24));
+  let inferenceBudget=12000;
   for(let j=1;j<anchors.length;j++){
    const a=anchors[j-1],b=anchors[j],reverse=shouldTraceBackward(a,b),times=traceTimes(a,b);
    // When the ball gets smaller, start with the isolated ball at the finish
@@ -416,7 +471,17 @@ $('trackBall').addEventListener('click',async()=>{
     await seek(t);if(run!==epoch)return;
     rctx.drawImage(clip,0,0,raw.width,raw.height);
     const frame=rctx.getImageData(0,0,raw.width,raw.height),guide=shotGuide(first,second,t),predicted=tracePrediction(guide,last,older,clock(t));
-    const hit=trackGuidedBall(frame,previous,guide,predicted,[first.template,second.template],Math.hypot(guide.x-oldGuide.x,guide.y-oldGuide.y));
+    let hit=null;
+    if(useYolo&&inferenceBudget>0&&completed%stride===0){
+     const crop=cropBallFrame(frame,guide,predicted),before=performance.now();
+     const boxes=await localDetector.detect(crop);
+     inferenceBudget-=performance.now()-before;if(run!==epoch)return;
+     if(boxes===null)useYolo=false;
+     else{traceStats.checked++;hit=selectYoloBall(boxes,crop,guide,predicted);if(hit)traceStats.yolo++}
+    }
+    // Only a plausible, unambiguous sports-ball detection can override the
+    // pixel tracker; an empty/failing detector never invents a ball.
+    if(!hit)hit=trackGuidedBall(frame,previous,guide,predicted,[first.template,second.template],Math.hypot(guide.x-oldGuide.x,guide.y-oldGuide.y));
     if(hit&&hit.confidence>=.12){older=last;last={...hit,t:clock(t)};trace.push({...hit,t});traceStats.detected++}
     else trace.push({t,missing:true});
     previous=frame;oldGuide=guide;completed++;
@@ -427,6 +492,7 @@ $('trackBall').addEventListener('click',async()=>{
   }
  }catch(e){if(run!==epoch)return;problem='Trace stopped before completion. The confirmed points are kept; add a correction or save your verified result.'}
  finally{
+  localDetector?.close();if(detector===localDetector)detector=null;
   if(run===epoch){
    trace.sort((x,y)=>x.t-y.t);
    try{await seek(finish().t)}catch{}
@@ -436,7 +502,7 @@ $('trackBall').addEventListener('click',async()=>{
 });
 $('cancelTrack').addEventListener('click',async()=>{
  if(!busy)return;
- const run=++epoch;busy=false;trace=[];traceStats=null;updateStage('ready','Trace canceled. Try again or change the marked points.');
+ const run=++epoch;detector?.close();detector=null;busy=false;trace=[];traceStats=null;updateStage('ready','Trace canceled. Try again or change the marked points.');
  try{await seek(finish().t);if(run===epoch)drawClip()}catch{}
 });
 $('addTrackPoint').addEventListener('click',()=>{

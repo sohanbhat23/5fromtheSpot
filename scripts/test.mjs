@@ -192,7 +192,7 @@ const methodology=page.slice(page.indexOf('<section id="method"'),page.indexOf('
 assert(methodology.includes('https://github.com/sohanbhat23/5fromtheSpot'));
 assert(methodology.includes('id="method-video-analysis"')&&methodology.includes('id="method-tech-stack"'));
 for(const phrase of ['HTML video element','Canvas 2D API','1,280 pixels','tracing backward','raw video is never uploaded','NumPy','SciPy','scikit-learn','Web Worker','Node.js serverless API','Supabase','PostgreSQL'])assert(methodology.includes(phrase),phrase);
-assert(methodology.includes('Those are research directions, not tools running in the current browser tracker.'));
+assert(methodology.includes('YOLOX-Nano')&&methodology.includes('Research directions for biomechanics'));
 
 assert(page.includes('id="measurementUnits"')&&page.includes('id="heightImperial"')&&page.includes('id="weightImperial"'));
 {
@@ -340,6 +340,7 @@ assert.equal(cv.validClipMetadata(15,1920,1080),true);
 assert.equal(cv.videoAnalysisSize(1920,1080).width,1280);
 assert.equal(cv.videoAnalysisSize(1080,1920).height,1280);
 await import('./test-video-trials.mjs');
+await import('./test-yolo-tracker.mjs');
 const sh=fs.readFileSync('web/share-results.js','utf8');const share=vm.runInNewContext(sh.slice(sh.indexOf('function shortOpponent'),sh.indexOf('function shareText'))+';({resultText})');
 assert.equal(share.resultText({score:[2,1],dots:[[true,false,true,false,false],[]]},{name:'Bruno Fernandes'}),'5fromtheSpot 🏟️\n⚽️ ❌ ⚽️ ❌ ❌\n2-1 Win vs B. Fernandes');
 console.log('PASS: video measurements, nine-zone placement and text result sharing.');

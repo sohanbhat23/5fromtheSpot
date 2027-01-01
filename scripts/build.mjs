@@ -1,3 +1,4 @@
+import {prepareVisionAssets} from './vision-assets.mjs';
 import {readFileSync,writeFileSync,readdirSync,mkdirSync,rmSync,copyFileSync} from 'node:fs';
 import {join,extname} from 'node:path';
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'};
@@ -14,4 +15,5 @@ rmSync('public',{recursive:true,force:true});rmSync('dist',{recursive:true,force
 writeFileSync('dist/server/index.js','const ASSETS = '+JSON.stringify(assets)+';\n'+readFileSync('worker/index.js','utf8'));
 mkdirSync('public',{recursive:true});
 for(const [url,asset] of Object.entries(assets)){const f='public'+url;mkdirSync(f.slice(0,f.lastIndexOf('/')),{recursive:true});writeFileSync(f,Buffer.from(asset.data,'base64'));}
+prepareVisionAssets();
 console.log('Compiled',Object.keys(assets).length,'assets into Worker.');
