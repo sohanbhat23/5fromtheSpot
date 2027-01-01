@@ -78,3 +78,7 @@ Passing these gates only outputs "manual-review-required". **prediction_eligible
 ## Production safety boundary
 
 No API routes, user-data tables, uploads, model weights or probability equations are added. If a later deployment is approved, run video parsing and ML in an isolated non-root worker with no network, constrained CPU/GPU/memory/time/storage, vetted codecs/checkpoints, private job identifiers, abuse limits, opt-in consent, explicit retention/deletion, and no raw footage in logs. Never run untrusted media in a privileged process. The prototype limits file type, duration, size, dimensions, frame count and decode time, but is not a hardened sandbox or a malware scanner. Keep current guest-only access for ages 10–12.
+
+## Browser speed evaluation
+
+See the [independent browser speed protocol](browser_speed_validation.md) for a paired-phone timing experiment and the local speed-only evaluator. This is separate from the offline pose/path pipeline. Synthetic test results do not certify accuracy.

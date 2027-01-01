@@ -43,7 +43,7 @@ For this release, use your own short recorded clip in the device's photo gallery
 3. Take five shots and view Shot Lab. Confirm the final options and score work, then open Real-world trials.
 4. Tap the upload control and choose a video directly from Photos/gallery. Mark the ball just after contact and at the end. Time the trace wall-clock; note errors, gaps or obvious shoe/leg tracking. Try one correction.
 5. Confirm only what actually happened and save as a casual session. Check the result in the local log; ensure no speed appears without a valid distance/measurement and no casual session calibrates match odds.
-6. Repeat on the other phone. Test a slow-motion clip (if available), rotate once, and cancel a trace before saving. Never submit personal footage to shared research or create fake research records.
+6. Repeat on the other phone. Test a slow-motion clip (leave the real-time measurement confirmation unchecked; speed must stay blank even with a measured distance), rotate once, and cancel a trace before saving. Never submit personal footage to shared research or create fake research records.
 
 Record:
 - Device / OS / browser:
@@ -55,3 +55,5 @@ Record:
 - Notes and optional screenshot (no private details):
 
 **Release sign-off:** physical devices are not validated until both testers actually complete and report the checks. Browser viewport emulation cannot satisfy this gate.
+
+For a paired normal-speed recording with a separate side-on camera, follow the [independent speed protocol](vision/browser_speed_validation.md). Record acceptance results on the exact preview commit, not production or a different build.

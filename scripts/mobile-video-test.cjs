@@ -103,6 +103,12 @@ for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024]]){
   await page.locator('#trackBall').click();await page.locator('#trackReview').waitFor({state:'visible',timeout:90000});
   await page.locator('#videoOutcome').selectOption('goal');await page.locator('#videoMeasureOptions summary').click();
   await page.locator('#markGoal').click();await page.waitForFunction(()=>document.getElementById('markGoal').textContent==='Cancel goal marking');box=await page.locator('#trackCanvas').boundingBox();await page.locator('#trackCanvas').click({position:{x:box.width*210/320,y:box.height*15/180}});await page.locator('#trackCanvas').click({position:{x:box.width*305/320,y:box.height*100/180}});
+  await page.locator('#videoDistance').fill('20.1');
+  assert(!(await page.locator('#videoMetrics').innerText()).match(/\d+ km\/h/),'Unconfirmed timing must not show speed');
+  await page.locator('#videoCrossing').check();
+  await page.locator('#videoDistance').fill('19.0');
+  assert(!(await page.locator('#videoCrossing').isChecked()),'Changing distance must invalidate confirmation');
+  assert(!(await page.locator('#videoMetrics').innerText()).match(/\d+ km\/h/));
   await page.locator('#videoDistance').fill('20.1');await page.locator('#videoCrossing').check();
   const metrics=await page.locator('#videoMetrics').innerText();assert(metrics.includes('Middle left'),metrics);assert(metrics.includes('80 km/h'),metrics);
   await page.locator('#saveVideoTrial').click();assert((await page.locator('#reviewError').innerText()).includes('confirm'));

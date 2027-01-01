@@ -411,7 +411,7 @@ function selectPoint(p){
  }else if(stage==='finish'){
   const dt=clip.currentTime-start().t;
   if(dt<.08||dt>5){vnote('Choose a finish frame 0.08–5 seconds after the kick.');return}
-  anchors=[start(),makeAnchor(p)];trace=[];traceStats=null;goalBox=[];updateStage('ready');
+  anchors=[start(),makeAnchor(p)];trace=[];traceStats=null;goalBox=[];$('videoCrossing').checked=false;updateStage('ready');
  }else if(stage==='review'&&mode==='correction'){
   const t=clip.currentTime;
   if(t<=start().t+.04||t>=finish().t-.04){vnote('Choose a frame between the kick and finish.');return}
@@ -557,7 +557,7 @@ $('addTrackPoint').addEventListener('click',()=>{
 $('markEndpoint').addEventListener('click',async()=>{
  if(stage!=='review'||busy)return;
  stopPreview();const last=finish(),run=epoch;
- anchors=[start()];trace=[];traceStats=null;goalBox=[];mode='';confirmChanged();updateStage('finish','Tap the finish again, or choose a different finish frame.');
+ anchors=[start()];trace=[];traceStats=null;goalBox=[];mode='';$('videoCrossing').checked=false;confirmChanged();updateStage('finish','Tap the finish again, or choose a different finish frame.');
  try{await seek(last.t);if(run===epoch){drawClip();focusFrame()}}catch{}
 });
 $('markGoal').addEventListener('click',async()=>{
@@ -576,14 +576,14 @@ function videoMeasurements(){
 function showVideoMetrics(){
  const m=videoMeasurements(),root=$('videoMetrics');root.replaceChildren();
  progressMetric(root,'Placement',m.zone||'—','Confirmed goal area');
- progressMetric(root,'Flight speed',m.speed==null?'—':Math.round(m.speed)+' km/h','Average horizontal speed');
+ progressMetric(root,'Avg. speed',m.speed==null?'—':Math.round(m.speed)+' km/h','Distance ÷ video time. Not launch speed.');
 }
 $('videoOutcome').addEventListener('change',()=>{
  $('videoMeasureOptions').hidden=$('videoOutcome').value!=='goal';
  if($('videoOutcome').value!=='goal'){$('videoMeasureOptions').open=false;$('videoCrossing').checked=false;goalBox=[];if(mode==='goal')mode='';$('markGoal').textContent='Mark goal corners'}
  confirmChanged();showVideoMetrics();drawClip();
 });
-for(const id of ['videoDistance','videoCrossing','videoStandard'])$(id).addEventListener('input',()=>{confirmChanged();showVideoMetrics()});
+for(const id of ['videoDistance','videoCrossing','videoStandard'])$(id).addEventListener('input',()=>{if(id==='videoDistance')$('videoCrossing').checked=false;confirmChanged();showVideoMetrics()});
 $('saveVideoTrial').addEventListener('click',()=>{
  const m=videoMeasurements(),a=start(),b=finish();
  if(!loaded||busy||stage!=='review'||mode==='goal'||mode==='correction'||Number($('age').value)<13||!a||!b||b.t-a.t<.08||b.t-a.t>5||!['goal','save','wall','miss','unscored'].includes(m.outcome)||!$('videoVerify').checked){
